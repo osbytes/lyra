@@ -16,6 +16,7 @@ import {
 import { SessionRecorder } from '../audio/sessionRecorder'
 import { rms } from '../../../shared/audio/vad'
 import type { TranscriptProgress } from '../../../shared/types'
+import { ipcErrorMessage } from '../lib/ipcError'
 import { log } from '../lib/log'
 
 export type DictationPhase = 'idle' | 'starting' | 'listening' | 'finishing'
@@ -354,7 +355,8 @@ export function useDictation({ getDeviceId }: Options) {
       if (cancelled()) return 'cancelled'
       log('dictation', 'failed to start', errorText(caught))
       if (owner.current === attempt) {
-        setError(caught instanceof Error ? caught.message : 'Recording failed')
+        // Main's errors come wrapped ("Error invoking remote method …"); the wrapper goes to the log.
+        setError(ipcErrorMessage(caught, 'Couldn’t start recording.'))
         setSystemAudio('off')
         setPageId(null)
         setPhase('idle')
@@ -391,7 +393,7 @@ export function useDictation({ getDeviceId }: Options) {
         await current.stop()
       } catch (caught) {
         log('dictation', 'stop failed', errorText(caught))
-        setError(`The recording stopped, but finishing its transcript failed: ${errorText(caught)}`)
+        setError(`The recording stopped, but finishing its transcript failed: ${ipcErrorMessage(caught, 'something went wrong.')}`)
       } finally {
         // A newer session (started once this one settled) owns the state from here.
         if (owner.current === current.owner) {

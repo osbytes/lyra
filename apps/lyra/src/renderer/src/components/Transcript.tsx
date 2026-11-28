@@ -23,6 +23,7 @@ import { useAnchoredPosition } from '../hooks/useAnchoredPosition'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import { rovingIndex } from '../lib/focus'
 import { clockLabel as clock } from '../lib/format'
+import { ipcErrorMessage } from '../lib/ipcError'
 import { log } from '../lib/log'
 import { unusedSpeakerName } from '../lib/status'
 import { notify } from '../lib/toast'
@@ -326,7 +327,7 @@ function SpeakerPicker({
       onClose()
     } catch (caught) {
       log('transcript', 'could not name speaker', String(caught))
-      setError(caught instanceof Error ? caught.message : 'Could not name this speaker')
+      setError(ipcErrorMessage(caught, 'Couldn’t name this speaker.'))
     }
   }
 
