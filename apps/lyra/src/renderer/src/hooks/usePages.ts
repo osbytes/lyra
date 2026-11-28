@@ -9,7 +9,6 @@ import {
 import type { Span, TranscriptEdit } from '../../../shared/transcriptOverlay'
 import { log } from '../lib/log'
 import { SessionReplica } from '../lib/sessionReplica'
-import { notify } from '../lib/toast'
 import { latest } from './latest'
 
 /** What the editor shows of the open session. */
@@ -34,7 +33,7 @@ type Open = {
   replica: SessionReplica
   /** Draws the session's current state. */
   render: () => void
-  /** An edit main refused: it's gone from the view; the user is told once. */
+  /** An edit main refused: it's gone from the view, and the session shows it until dismissed. */
   failed: (error: unknown) => void
   dispose: () => void
 }
@@ -54,6 +53,11 @@ export function usePages() {
   const [opens] = useState(latest)
   /** The session the newest `attach` is opening. */
   const wanted = useRef<string | null>(null)
+  /**
+   * The session an edit was refused for, until one lands or the person dismisses it: a lasting
+   * `role="alert"`, never only a toast (docs/STATES.md).
+   */
+  const [refusedIn, setRefusedIn] = useState<string | null>(null)
 
   const show = (page: OpenPage | null): void => {
     currentRef.current = page
@@ -140,7 +144,6 @@ export function usePages() {
         return sent
       }
       const replica = new SessionReplica(id, state, send)
-      let warnedUnsaved = false
       const opened: Open = {
         replica,
         render: () => {
@@ -160,9 +163,7 @@ export function usePages() {
         failed: (error) => {
           log('pages', 'could not save change', String(error))
           opened.render()
-          if (warnedUnsaved) return
-          warnedUnsaved = true
-          notify('Lyra couldn’t save your latest changes to this session. Copy anything important, then reopen it.')
+          if (session.current === opened) setRefusedIn(id)
         },
         dispose: stop
       }
@@ -178,9 +179,16 @@ export function usePages() {
   const apply = useCallback((ops: SessionOp[], undoable: 'step' | 'typing' | 'none') => {
     const open = session.current
     if (!open) return
-    open.replica.edit(ops, undoable).catch(open.failed)
+    open.replica.edit(ops, undoable).then(
+      () => {
+        // Edits are taken again: the warning about the refused one has done its job.
+        setRefusedIn((refused) => (refused === open.replica.id ? null : refused))
+      },
+      open.failed
+    )
     open.render()
   }, [])
+  const dismissSaveFailed = useCallback(() => setRefusedIn(null), [])
 
   const edit = useCallback(
     (changes: Edit) => {
@@ -351,6 +359,9 @@ export function usePages() {
     pages,
     current,
     currentRef,
+    /** An edit to the open session was refused, and nothing has landed since. */
+    saveFailed: refusedIn !== null && refusedIn === current?.id,
+    dismissSaveFailed,
     edit,
     editSummary,
     editSegment,
