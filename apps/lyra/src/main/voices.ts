@@ -1,8 +1,9 @@
 import { app, BrowserWindow } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { copyFile, readFile, rename, unlink, writeFile } from 'node:fs/promises'
+import { copyFile, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Person } from '../shared/types'
+import { writeFileAtomic } from './atomicFile'
 import { log } from './log'
 import { SPEAKER_EMBEDDING } from './meeting/speakerModel'
 import {
@@ -77,17 +78,9 @@ function load(): Promise<VoicesState> {
   return state
 }
 
+/** Durable, so a power cut just after a voice is learned can't leave an empty file behind. */
 async function write(next: VoicesState): Promise<void> {
-  const path = storePath()
-  // Unique, so two writers (or a crashed earlier one) never share a half-written file.
-  const temp = `${path}.${randomUUID()}.tmp`
-  try {
-    await writeFile(temp, serializeVoices(next), 'utf8')
-    await rename(temp, path)
-  } catch (error) {
-    await unlink(temp).catch(() => undefined)
-    throw error
-  }
+  await writeFileAtomic(storePath(), serializeVoices(next))
 }
 
 /** Mutations run one at a time, each on the state the previous one left. */
