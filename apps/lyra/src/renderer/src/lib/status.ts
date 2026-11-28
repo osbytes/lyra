@@ -176,6 +176,8 @@ export function phaseAnnouncement(previous: Phase, phase: Phase): string | null 
     case 'finishing':
       return 'Recording stopped. Finishing the transcript'
     case 'idle':
-      return previous === 'finishing' ? 'Transcript finished' : 'Recording stopped'
+      if (previous === 'finishing') return 'Transcript finished'
+      // It never got going (mic access denied, or stopped while warming up): nothing to stop.
+      return previous === 'starting' ? 'Recording cancelled' : 'Recording stopped'
   }
 }

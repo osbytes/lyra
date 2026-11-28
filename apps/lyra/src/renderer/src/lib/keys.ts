@@ -17,3 +17,11 @@ export function keyName(key: NamedKey, mac: boolean): string {
       return mac ? '⌘⌫' : 'Del'
   }
 }
+
+/**
+ * The shortcut button's accessible name: what it sets and its current shortcut (the visible
+ * text, so voice control can say it), or, while it listens, how to finish or back out.
+ */
+export function shortcutButtonLabel(setting: string, shortcut: string, listening: boolean): string {
+  return listening ? `${setting}: press a shortcut, or Esc to cancel` : `${setting}: ${shortcut}. Change`
+}

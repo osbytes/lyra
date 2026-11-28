@@ -197,7 +197,9 @@ export default function App(): React.JSX.Element {
     create,
     remove,
     restore,
-    flush
+    flush,
+    saveFailed,
+    dismissSaveFailed
   } = usePages()
   const [status, setStatus] = useState<WhisperStatus>({ state: 'idle' })
   const [copied, setCopied] = useState(false)
@@ -514,6 +516,21 @@ export default function App(): React.JSX.Element {
 
   const activity = dockActivity(status, dictation.progress ? behindLabel(dictation.progress) : null)
   const activityElement = activity ? <ActivityToast activity={activity} /> : null
+
+  // A recording keeps going when the session is left, so its problems (the mic lost, computer
+  // audio not recorded, the disk full) show on Home and People too, not only in the session.
+  const recorderMessages = (
+    <>
+      <DictationMessage error={dictation.error} notice={dictation.notice} onDismiss={dictation.dismissMessage} />
+      {dictation.systemAudioMessageShown ? (
+        <SystemAudioMessage
+          state={dictation.systemAudio}
+          onRetry={dictation.retrySystemAudio}
+          onDismiss={dictation.dismissSystemAudio}
+        />
+      ) : null}
+    </>
+  )
 
   // Hovering or focusing the toast holds it; F6 reaches its button from anywhere (see onKey).
   const toastElement = toast ? (
@@ -1194,14 +1211,15 @@ export default function App(): React.JSX.Element {
                       }
                     />
                   ) : null}
-                  <DictationMessage error={dictation.error} notice={dictation.notice} onDismiss={dictation.dismissMessage} />
-                  {dictation.systemAudioMessageShown ? (
-                    <SystemAudioMessage
-                      state={dictation.systemAudio}
-                      onRetry={dictation.retrySystemAudio}
-                      onDismiss={dictation.dismissSystemAudio}
+                  {saveFailed ? (
+                    <Toast
+                      tone="error"
+                      role="alert"
+                      text="Lyra couldn’t save your latest changes to this session. Copy anything important, then reopen it."
+                      onDismiss={dismissSaveFailed}
                     />
                   ) : null}
+                  {recorderMessages}
                   {toastElement}
                 </ToastStack>
               </div>
@@ -1272,6 +1290,7 @@ export default function App(): React.JSX.Element {
               )}
               <ToastStack>
                 {activityElement}
+                {recorderMessages}
                 {toastElement}
               </ToastStack>
             </div>

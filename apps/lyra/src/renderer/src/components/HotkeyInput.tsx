@@ -1,9 +1,12 @@
 import { useState, type KeyboardEvent } from 'react'
 import { isMac } from '../lib/format'
+import { shortcutButtonLabel } from '../lib/keys'
 
 type Props = {
   value: string
   onChange: (accelerator: string) => void
+  /** What the shortcut does, for its accessible name ("Session shortcut"). */
+  label: string
 }
 
 const MODIFIER_KEYS = new Set(['Control', 'Meta', 'Alt', 'Shift', 'AltGraph', 'CapsLock'])
@@ -64,11 +67,16 @@ export function displayAccelerator(accelerator: string): string {
   return parts.join(isMac ? '' : '+')
 }
 
-export function HotkeyInput({ value, onChange }: Props) {
+export function HotkeyInput({ value, onChange, label }: Props) {
   const [recording, setRecording] = useState(false)
 
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
     if (!recording) return
+    // Tab alone can't be a shortcut: let it move focus on, so the keyboard is never stuck here.
+    if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      setRecording(false)
+      return
+    }
     event.preventDefault()
     event.stopPropagation()
     if (event.key === 'Escape') {
@@ -92,7 +100,7 @@ export function HotkeyInput({ value, onChange }: Props) {
         setRecording(false)
       }}
       onKeyDown={onKeyDown}
-      aria-label="Change shortcut"
+      aria-label={shortcutButtonLabel(label, displayAccelerator(value), recording)}
     >
       {recording ? 'Press a shortcut…' : displayAccelerator(value)}
     </button>

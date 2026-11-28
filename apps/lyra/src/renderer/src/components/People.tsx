@@ -3,6 +3,7 @@ import type { Person } from '../../../shared/types'
 import { openMicrophone, startCapture, type CaptureHandle } from '../audio/capture'
 import { SAMPLE_RATE } from '../../../shared/audio/vad'
 import { perform } from '../lib/history'
+import { ipcErrorMessage } from '../lib/ipcError'
 import { log } from '../lib/log'
 import { notify } from '../lib/toast'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -186,7 +187,7 @@ function Enroll({ micDeviceId, onDone }: EnrollProps) {
       if (attempt.current === run) attempt.current = null
       if (stopped()) return
       log('people', 'enroll failed', errorText(caught))
-      setError(caught instanceof Error ? caught.message : 'Could not save the voice')
+      setError(ipcErrorMessage(caught, 'Couldn’t save the voice.'))
       setAnnouncement('')
       setPhase('idle')
     }

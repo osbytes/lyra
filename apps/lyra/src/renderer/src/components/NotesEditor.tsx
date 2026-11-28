@@ -59,6 +59,18 @@ export function NotesEditor({ value, onChange, placeholder, onReference, ref }: 
         if (!href.startsWith(REFERENCE_PREFIX)) return false
         onReferenceRef.current?.(decodeURIComponent(href.slice(REFERENCE_PREFIX.length)))
         return true
+      },
+      // Ctrl+Enter (⌘↩ on macOS) with the caret on a reference follows it, as a click does.
+      // Runs before the editor's own keymap, so elsewhere it still inserts a line break.
+      handleKeyDown: (view, event) => {
+        if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return false
+        const { $from } = view.state.selection
+        const marks = [...$from.marks(), ...($from.nodeAfter?.marks ?? []), ...($from.nodeBefore?.marks ?? [])]
+        const href: unknown = marks.find((mark) => mark.type.name === 'link')?.attrs.href
+        if (typeof href !== 'string' || !href.startsWith(REFERENCE_PREFIX)) return false
+        event.preventDefault()
+        onReferenceRef.current?.(decodeURIComponent(href.slice(REFERENCE_PREFIX.length)))
+        return true
       }
     },
     onUpdate: ({ editor: current }) => {
