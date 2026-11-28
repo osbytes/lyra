@@ -5,7 +5,17 @@
  */
 import { z } from 'zod'
 
-export const ActivityKind = z.enum(['model', 'notes', 'speakers', 'transcribe', 'backfill', 'update'])
+/** `save`: a session's changes couldn't be written; `settings`: the settings file couldn't be read. */
+export const ActivityKind = z.enum([
+  'model',
+  'notes',
+  'speakers',
+  'transcribe',
+  'backfill',
+  'update',
+  'save',
+  'settings'
+])
 export type ActivityKind = z.infer<typeof ActivityKind>
 
 /**

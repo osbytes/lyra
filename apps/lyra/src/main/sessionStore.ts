@@ -3,7 +3,17 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { copyFile, mkdir, readdir, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
+import { clear, end, onActivityAction } from './activity'
 import { asideStamp, writeFileAtomic, writeFileAtomicSync } from './atomicFile'
+import {
+  flushSave as saveFlush,
+  hasUnsaved,
+  markUnsaved,
+  newSaveState,
+  writeFailureReason,
+  type SaveIo,
+  type SaveState
+} from './docSave'
 import { legacySessionDoc, readLegacyLog } from './legacyYjs'
 import {
   manifestForDisk,
@@ -98,10 +108,8 @@ type Entry = {
   subscribers: Set<number>
   exportTimer: ReturnType<typeof setTimeout> | null
   saveTimer: ReturnType<typeof setTimeout> | null
-  /** When the oldest change not yet saved was made; null when everything is saved. */
-  unsavedSince: number | null
-  /** The save being written; saves run one after another, so the newest lands last. */
-  saving: Promise<void>
+  /** What isn't on disk yet, the write in flight, and failed writes being tried again. */
+  save: SaveState
   unloadTimer: ReturnType<typeof setTimeout> | null
   exporting: Promise<void>
 }
@@ -588,8 +596,7 @@ function makeEntry(init: Pick<Entry, 'id' | 'root' | 'doc' | 'docRaw' | 'manifes
     subscribers: new Set(),
     exportTimer: null,
     saveTimer: null,
-    unsavedSince: null,
-    saving: Promise.resolve(),
+    save: newSaveState(),
     unloadTimer: null,
     exporting: Promise.resolve()
   }
@@ -705,6 +712,9 @@ async function unload(entry: Entry): Promise<void> {
   await flushExport(entry)
   // Someone acquired it, or it was replaced, while the export ran: leave it to them.
   if (inUse(entry) || (!isCurrent(entry) && !entry.closed)) return
+  // Its document couldn't be written: this copy is the only one with the latest changes, so it
+  // stays loaded (and keeps being retried) until a write lands; `saveRecovered` unloads it then.
+  if (hasUnsaved(entry.save)) return
   // `flushExport` saved it, and nothing has changed it since (nobody holds it).
   if (isCurrent(entry)) open.delete(keyOf(entry.root, entry.id))
 }
@@ -776,30 +786,70 @@ function setTitleAuto(entry: Entry, titleAuto: boolean): void {
 
 function scheduleSave(entry: Entry): void {
   const now = Date.now()
-  entry.unsavedSince ??= now
+  markUnsaved(entry.save, now)
   if (entry.saveTimer) clearTimeout(entry.saveTimer)
-  const delay = Math.min(SAVE_DELAY_MS, Math.max(0, entry.unsavedSince + SAVE_MAX_WAIT_MS - now))
+  const since = entry.save.unsavedSince ?? now
+  const delay = Math.min(SAVE_DELAY_MS, Math.max(0, since + SAVE_MAX_WAIT_MS - now))
   entry.saveTimer = setTimeout(() => void flushSave(entry), delay)
 }
 
+/** Sessions whose document couldn't be written, by id, until a write of it lands. */
+const unsaved = new Map<string, Entry>()
+const saveActivityId = (id: string): string => `save:${id}`
+
+function saveIo(entry: Entry): SaveIo {
+  return {
+    snapshot: () => docFile(entry.doc, entry.docRaw),
+    write: (text) => writeFileAtomic(docPathIn(entry.root, entry.id), text),
+    failed: (error, failures) => {
+      log('sessions', 'could not save a session', { id: entry.id, failures, error: String(error) })
+      unsaved.set(entry.id, entry)
+      // Persistent until a write lands: the changes exist only in memory (docs/STATES.md).
+      end(
+        {
+          id: saveActivityId(entry.id),
+          kind: 'save',
+          origin: 'session',
+          pageId: entry.id,
+          title: 'Couldn’t save your latest changes',
+          detail: `${capitalize(writeFailureReason(error))}. Lyra keeps them and tries again; keep it open until this clears.`,
+          actions: ['retry', 'open']
+        },
+        'failed'
+      )
+    },
+    recovered: () => {
+      log('sessions', 'saved a session after failed writes', { id: entry.id })
+      if (unsaved.get(entry.id) === entry) unsaved.delete(entry.id)
+      clear(saveActivityId(entry.id))
+      // `unload` kept it loaded while it was unsaved; let it go now if nobody holds it.
+      if (!inUse(entry) && (isCurrent(entry) || entry.closed)) {
+        if (entry.unloadTimer) clearTimeout(entry.unloadTimer)
+        entry.unloadTimer = setTimeout(() => void unload(entry), UNLOAD_AFTER_MS)
+      }
+    }
+  }
+}
+
+const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
+
 /**
  * Writes the document as it is now, if it has changes not saved yet, and resolves once every
- * save so far is on disk. Atomic and durable, as the manifest is; never throws.
+ * save so far has been tried. Atomic and durable, as the manifest is; never throws. A failed
+ * write keeps the changes unsaved, shows in Activity and is tried again (`docSave.ts`).
  */
 function flushSave(entry: Entry): Promise<void> {
   if (entry.saveTimer) clearTimeout(entry.saveTimer)
   entry.saveTimer = null
-  if (entry.unsavedSince === null) return entry.saving
-  entry.unsavedSince = null
-  const text = docFile(entry.doc, entry.docRaw)
-  const path = docPathIn(entry.root, entry.id)
-  entry.saving = entry.saving.then(() =>
-    writeFileAtomic(path, text).catch((error: unknown) => {
-      log('sessions', 'could not save a session', { id: entry.id, error: String(error) })
-    })
-  )
-  return entry.saving
+  return saveFlush(entry.save, saveIo(entry))
 }
+
+/** Activity's Retry on a session that couldn't be saved. */
+onActivityAction('save', async (item, action) => {
+  if (action !== 'retry' || !item.pageId) return
+  const entry = unsaved.get(item.pageId)
+  if (entry) await flushSave(entry)
+})
 
 function scheduleExport(entry: Entry, delay: number): void {
   if (entry.exportTimer) clearTimeout(entry.exportTimer)
@@ -1409,8 +1459,10 @@ export function closeSessionFor(id: string, contentsId: number): void {
 
 /** Writes pending saves and exports; called on quit. Safe to call twice. */
 export async function flushAllSessions(): Promise<void> {
-  for (const entry of [...open.values()]) {
+  // Sessions closed by a folder change while unsaved are no longer in `open`, but still owed.
+  for (const entry of new Set([...open.values(), ...unsaved.values()])) {
     await flushExport(entry).catch(() => undefined)
+    if (hasUnsaved(entry.save)) log('sessions', 'a session is still unsaved', { id: entry.id })
   }
 }
 
