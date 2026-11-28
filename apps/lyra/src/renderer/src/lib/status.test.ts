@@ -108,7 +108,12 @@ describe('phaseAnnouncement', () => {
       'Recording stopped. Finishing the transcript'
     )
     expect(phaseAnnouncement('finishing', 'idle')).toBe('Transcript finished')
-    expect(phaseAnnouncement('starting', 'idle')).toBe('Recording stopped')
+    expect(phaseAnnouncement('listening', 'idle')).toBe('Recording stopped')
+  })
+
+  it('never says a recording that never started has stopped', () => {
+    // Mic access denied, or Stop pressed while the model warmed up: the alert says why.
+    expect(phaseAnnouncement('starting', 'idle')).toBe('Recording cancelled')
   })
 })
 
