@@ -28,7 +28,7 @@ import { log } from '../lib/log'
 import { unusedSpeakerName } from '../lib/status'
 import { notify } from '../lib/toast'
 import { sendToPromptApp, usePromptApps } from '../hooks/usePromptApps'
-import { useContextMenu } from './ContextMenu'
+import { useContextMenu, type MenuItem } from './ContextMenu'
 import { pausePlayback, play, playbackState, resumePlayback, stopPlayback, usePlayback } from '../lib/playback'
 import { scrollBehavior } from '../lib/motion'
 import { defaultHighlight, GROUP_LABEL, speakerOptions, type SpeakerOption } from '../lib/speakerOptions'
@@ -1151,13 +1151,33 @@ export function Transcript({
     }
     return transcript.slice(from, to)
   }
+  /** A section heading's menu: from a right-click, or Shift+F10 and the menu key on the heading. */
   const sectionMenu = (
-    event: ReactMouseEvent,
+    event: ReactMouseEvent | ReactKeyboardEvent,
     first: TranscriptSegment,
     section: { start: number; title: string; summary: string }
   ): void => {
+    const items = sectionItems(first, section)
+    if ('clientX' in event) {
+      // Already opened from the keydown; this is the same press.
+      if (Date.now() - keyboardMenuAt.current < KEYBOARD_MENU_MS) {
+        event.preventDefault()
+        return
+      }
+      speakerMenu.open(event, section.title, items)
+      return
+    }
+    event.preventDefault()
+    keyboardMenuAt.current = Date.now()
+    const rect = event.currentTarget.getBoundingClientRect()
+    speakerMenu.openAt({ x: rect.left + 8, y: rect.bottom, label: section.title, items })
+  }
+  const sectionItems = (
+    first: TranscriptSegment,
+    section: { start: number; title: string; summary: string }
+  ): MenuItem[] => {
     const label = `§ ${section.title} · ${clock(section.start)}`
-    speakerMenu.open(event, section.title, [
+    return [
       {
         label: 'Reference in notes',
         icon: <NoteIcon />,
@@ -1194,7 +1214,7 @@ export function Transcript({
           notify('Copied the section summary')
         }
       }
-    ])
+    ]
   }
 
   return (
@@ -1292,10 +1312,17 @@ export function Transcript({
           {section ? (
             // Sticks to the top of the transcript while its section is on screen; the next
             // section's heading takes its place.
+            // Focusable, so its menu (reference, play, copy) is reachable without a mouse.
             <h3
-              className="section-heading sticky top-0 z-[2] m-0 -mx-2 flex cursor-context-menu items-baseline gap-2.5 border-b border-border bg-background/95 px-4 py-1.5 text-body-sm font-semibold backdrop-blur-[2px]"
+              className="section-heading sticky top-0 z-[2] m-0 -mx-2 flex cursor-context-menu items-baseline gap-2.5 border-b border-border bg-background/95 px-4 py-1.5 text-body-sm font-semibold backdrop-blur-[2px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               data-section-start={section.start}
+              tabIndex={0}
+              aria-haspopup="menu"
+              aria-keyshortcuts="Shift+F10"
               onContextMenu={(event) => sectionMenu(event, line, section)}
+              onKeyDown={(event) => {
+                if ((event.key === 'F10' && event.shiftKey) || event.key === 'ContextMenu') sectionMenu(event, line, section)
+              }}
             >
               <span className="font-mono text-label font-medium text-brand-text">{clock(section.start)}</span>
               <span className="min-w-0 truncate">{section.title}</span>
