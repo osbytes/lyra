@@ -11,6 +11,7 @@ import { extname, join, resolve } from 'node:path'
 import type { MoveNotesResult, NoteFormat, Page } from '../shared/types'
 import { log } from './log'
 import { checkSessionsDir, isNoteName, noteInRoot } from './notePath'
+import { PRIVATE_DIR_MODE } from './privateFiles'
 import { moveSessionFiles } from './sessionStore'
 import { getSettings, onSettingsChanged } from './settings'
 
@@ -108,7 +109,8 @@ export function parsePage(raw: string, id: string, mtime = new Date().toISOStrin
 }
 
 export async function ensurePagesDir(): Promise<void> {
-  await mkdir(notesDir(), { recursive: true })
+  // Owner-only when Lyra creates it; a folder the person chose keeps the modes they gave it.
+  await mkdir(notesDir(), { recursive: true, mode: PRIVATE_DIR_MODE })
 }
 
 const pad = (value: number): string => String(value).padStart(2, '0')

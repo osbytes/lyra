@@ -12,7 +12,7 @@ import {
   shell,
   type WebContents
 } from 'electron'
-import { release } from 'node:os'
+import { homedir, release } from 'node:os'
 import { join } from 'node:path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { systemAudioSource } from './systemAudioSource'
@@ -50,12 +50,14 @@ import {
   reexportDirtySessions,
   restoreSession,
   flushAllSessions,
+  sessionsRoot,
   getSessionPage as getPage,
   listSessions as listPages,
   openSessionFor,
   saveSessionPage as savePage
 } from './sessionStore'
 import { registerHotkeys, unregisterHotkeys } from './hotkey'
+import { tightenDir } from './privateFiles'
 import { registerMicPrompt, stopMicPrompt } from './micprompt'
 import { exportIgnoredApps, importIgnoredApps } from './ignoredAppsFile'
 import { registerOverlay, watchMainWindow } from './overlay'
@@ -654,6 +656,7 @@ void app.whenReady().then(() => {
     await repairInterruptedAudio().catch((error: unknown) => {
       log('app', 'could not repair interrupted audio', error instanceof Error ? error.message : String(error))
     })
+    await tightenFolders()
     // Sessions deleted before a crash were never emptied into the system trash.
     void emptySessionTrash()
     // A crash mid-export leaves a note file behind its document.
@@ -687,6 +690,27 @@ void app.whenReady().then(() => {
     else createWindow()
   })
 })
+
+/**
+ * Folders written before Lyra kept its files owner-only (privateFiles.ts): its data folder
+ * (voices, keys, the search index, settings), every session's audio and documents, and the notes
+ * folder only when it's Lyra's own default, never one the person chose.
+ */
+async function tightenFolders(): Promise<void> {
+  const notes = getSettings().notesDir
+  const folders = {
+    userData: app.getPath('userData'),
+    sessions: sessionsRoot(),
+    ...(notes === join(homedir(), '.lyra') ? { notes } : {})
+  }
+  for (const [name, folder] of Object.entries(folders)) {
+    const changed = await tightenDir(folder).catch((error: unknown) => {
+      log('app', 'could not make a folder owner-only', { folder: name, error: errorMessage(error) })
+      return false
+    })
+    if (changed) log('app', 'made a folder owner-only', { folder: name })
+  }
+}
 
 /** Longest the app waits on all its own shutdown work before quitting anyway. */
 const QUIT_FLUSH_MS = 12_000

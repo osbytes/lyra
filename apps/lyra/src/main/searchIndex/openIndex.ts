@@ -4,6 +4,7 @@ import { basename, dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { prepare, quickCheck } from './db'
+import { PRIVATE_DIR_MODE } from '../privateFiles'
 
 /**
  * Opens the index database, and rebuilds it when it's damaged. It's derived data
@@ -109,7 +110,7 @@ export async function openIndex(
   notesDir: string,
   onDamaged: (error: unknown) => void = () => undefined
 ): Promise<OpenedIndex> {
-  mkdirSync(dirname(path), { recursive: true })
+  mkdirSync(dirname(path), { recursive: true, mode: PRIVATE_DIR_MODE })
   const marker = rebuildMarker(path)
   if (existsSync(marker) || !hasDatabaseHeader(path)) {
     if (!existsSync(marker)) onDamaged(new Error('not a database file'))

@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -16,6 +16,16 @@ describe('atomic writes', () => {
     expect(readFileSync(path, 'utf8')).toBe('new')
     expect([...readFileSync(join(root, 'doc.json'))]).toEqual([1, 2, 3])
     expect(readdirSync(root).sort()).toEqual(['doc.json', 'note.txt'])
+  })
+
+  it.skipIf(process.platform === 'win32')('writes files only their owner can read', async () => {
+    const root = dir()
+    const path = join(root, 'voices.json')
+    writeFileSync(path, 'old', { mode: 0o644 })
+    await writeFileAtomic(path, 'new')
+    writeFileAtomicSync(join(root, 'doc.json'), 'doc')
+    expect(statSync(path).mode & 0o777).toBe(0o600)
+    expect(statSync(join(root, 'doc.json')).mode & 0o777).toBe(0o600)
   })
 
   it('never interleaves overlapping writes of one file', async () => {

@@ -3,6 +3,7 @@ import { closeSync, fsyncSync, openSync, renameSync, unlinkSync, writeSync } fro
 import { open, rename, unlink } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { PRIVATE_FILE_MODE } from './privateFiles'
 
 /**
  * Durable file replacement: write a temp file beside the target, fsync it, then rename it over
@@ -67,7 +68,8 @@ function renameOverSync(temp: string, path: string): void {
 export async function writeFileAtomic(path: string, data: string | Uint8Array): Promise<void> {
   const temp = tempPathFor(path)
   try {
-    const handle = await open(temp, 'wx')
+    // Owner-only (privateFiles.ts); the rename carries the mode over to the target.
+    const handle = await open(temp, 'wx', PRIVATE_FILE_MODE)
     try {
       await handle.writeFile(data)
       await handle.sync()
@@ -84,7 +86,7 @@ export async function writeFileAtomic(path: string, data: string | Uint8Array): 
 export function writeFileAtomicSync(path: string, data: string | Uint8Array): void {
   const temp = tempPathFor(path)
   try {
-    const fd = openSync(temp, 'wx')
+    const fd = openSync(temp, 'wx', PRIVATE_FILE_MODE)
     try {
       const bytes = typeof data === 'string' ? Buffer.from(data, 'utf8') : data
       let written = 0

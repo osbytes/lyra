@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import type { AudioTrack } from '../shared/types'
 import type { TranscribedChunk } from './transcriber'
+import { PRIVATE_DIR_MODE } from './privateFiles'
 
 /**
  * `raw/live.json`: every word transcribed while recording, across all of a session's takes. Each
@@ -124,7 +125,7 @@ export async function readLiveFile(dir: string, now = new Date()): Promise<LiveR
 
 /** Writes `<dir>/live.json` through a temporary file, so a crash mid-write leaves the old one. */
 export async function writeLiveFile(dir: string, pass: Record<string, unknown>): Promise<void> {
-  await mkdir(dir, { recursive: true })
+  await mkdir(dir, { recursive: true, mode: PRIVATE_DIR_MODE })
   const path = join(dir, LIVE_FILE)
   const temp = `${path}.tmp`
   await writeFile(temp, JSON.stringify(pass), 'utf8')
