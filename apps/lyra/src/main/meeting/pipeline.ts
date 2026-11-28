@@ -18,6 +18,7 @@ import {
   type SpeakerMatch
 } from '../../shared/sessionDoc'
 import { log } from '../log'
+import { requireMainWindow } from '../session'
 import { resolveInNotes } from '../pages'
 import { deleteSessionAudio, trackPath } from '../recorder'
 import {
@@ -672,25 +673,30 @@ export async function similarLines(pageId: string, moved: readonly string[], fro
  */
 export function registerMeetingPipeline(): void {
   ipcMain.handle('people:list', () => listPeople())
-  ipcMain.handle('people:enroll', async (_event, name: unknown, pcm: unknown, self: unknown) => {
+  ipcMain.handle('people:enroll', async (event, name: unknown, pcm: unknown, self: unknown) => {
+    requireMainWindow(event)
     if (typeof name !== 'string') throw new Error('Invalid name')
     const models = await ensureSpeakerModels()
     const embedding = await embedVoice(pcmFrom(pcm), models)
     return addPerson(name, embedding, self === true)
   })
-  ipcMain.handle('people:rename', (_event, id: unknown, name: unknown) => {
+  ipcMain.handle('people:rename', (event, id: unknown, name: unknown) => {
+    requireMainWindow(event)
     if (typeof id !== 'string' || typeof name !== 'string') throw new Error('Invalid input')
     return renamePerson(id, name)
   })
-  ipcMain.handle('people:setSelf', (_event, id: unknown) => {
+  ipcMain.handle('people:setSelf', (event, id: unknown) => {
+    requireMainWindow(event)
     if (typeof id !== 'string' && id !== null) throw new Error('Invalid input')
     return setSelf(id)
   })
-  ipcMain.handle('people:delete', (_event, id: unknown) => {
+  ipcMain.handle('people:delete', (event, id: unknown) => {
+    requireMainWindow(event)
     if (typeof id !== 'string') throw new Error('Invalid input')
     return deletePerson(id)
   })
-  ipcMain.handle('people:restore', (_event, id: unknown) => {
+  ipcMain.handle('people:restore', (event, id: unknown) => {
+    requireMainWindow(event)
     if (typeof id !== 'string') throw new Error('Invalid input')
     return restorePerson(id)
   })
@@ -713,7 +719,8 @@ export function registerMeetingPipeline(): void {
     resolveInNotes(pageId)
     return similarLines(pageId, moved, from)
   })
-  ipcMain.handle('sessions:audio', (_event, pageId: unknown, start: unknown, end: unknown) => {
+  ipcMain.handle('sessions:audio', (event, pageId: unknown, start: unknown, end: unknown) => {
+    requireMainWindow(event)
     if (typeof pageId !== 'string' || typeof start !== 'number' || typeof end !== 'number') {
       throw new Error('Invalid input')
     }

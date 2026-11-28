@@ -15,6 +15,7 @@ import {
   type Untranscribed
 } from './livePass'
 import { log } from './log'
+import { requireMainWindow } from './session'
 import { notifyLabeled } from './meeting/events'
 import { clearOwed, owe } from './pendingWork'
 import { resolveInNotes } from './pages'
@@ -647,7 +648,8 @@ export const recorderFixture = {
 export function registerRecorderIpc(options: { identifySpeakers: boolean; transcribe: boolean }): void {
   identifySpeakers = options.identifySpeakers
   transcribeAudio = options.transcribe
-  ipcMain.handle('recorder:start', (_event, pageId: unknown, withSystem: unknown) => {
+  ipcMain.handle('recorder:start', (event, pageId: unknown, withSystem: unknown) => {
+    requireMainWindow(event)
     if (typeof pageId !== 'string') throw new Error('Invalid page id')
     return start(pageId, withSystem === true)
   })
