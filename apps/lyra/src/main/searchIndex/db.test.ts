@@ -80,6 +80,12 @@ function session(id: string, options: { updatedAt?: string; passages?: Passage[]
 const query = (text: string): Parameters<typeof search>[1] => ({ text, people: [], tags: [], after: null, before: null })
 
 describe('openIndex', () => {
+  it('zeroes deleted rows, so a removed voiceprint is not left in free pages', async () => {
+    const { client } = await opened()
+    const result = await client.execute('PRAGMA secure_delete')
+    expect(Object.values(result.rows[0] ?? {})).toContain(1)
+  })
+
   it('moves a file that is not a database aside and starts over', async () => {
     writeFileSync(join(dir, 'lyra.db'), 'not a database '.repeat(500))
     const { client, fresh, recovered } = await opened()

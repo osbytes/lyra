@@ -90,6 +90,9 @@ export async function prepare(db: Client, notesDir: string): Promise<boolean> {
   await db.execute('PRAGMA journal_mode = WAL')
   await db.execute('PRAGMA foreign_keys = ON')
   await db.execute('PRAGMA busy_timeout = 5000')
+  // Deleted rows (a removed person's voiceprints, a deleted session's text) are zeroed, not left
+  // in free pages for anyone with the file to read back.
+  await db.execute('PRAGMA secure_delete = ON')
   const version = await metaValue(db, 'meta', 'schema_version')
   const folder = await metaValue(db, 'meta', 'notes_dir')
   await prepareVectors(db)
