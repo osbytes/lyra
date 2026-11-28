@@ -44,13 +44,17 @@ Grant microphone access when prompted. Models download on first use:
 
 - **Whisper `large-v3-turbo`** (~575 MB), on the first recording
 - **Speaker models** (~46 MB), on the first meeting
-- **Local notes model** (~2 GB), only if you turn on local meeting notes
+- **Local notes model** (~2 GB), only if you turn on local meeting notes. It's Qwen2.5 3B, licensed
+  for non-commercial use only (see [THIRD_PARTY.md](THIRD_PARTY.md))
+- **Search model** (~146 MB), only if you turn on search by meaning
 
 On macOS, capturing a call's audio needs Screen Recording permission.
 
 ## Privacy
 
-Everything runs on this computer by default. The only exception is meeting notes **with a cloud model**, which you have to switch on yourself. It sends the meeting transcript (never audio or voiceprints) to the provider you pick, using your own key, which is stored in the system keychain. Recording other people usually requires their consent.
+Everything runs on this computer by default. Your notes, transcripts and audio go to a cloud service only for meeting notes **with a cloud model**, which you have to switch on yourself. It sends the meeting transcript (never audio or voiceprints) to the provider you pick, using your own key, which is stored in the system keychain. Recording other people usually requires their consent.
+
+Lyra also goes online, without sending any of your content, to download the models above on first use (from Hugging Face and GitHub), and to check GitHub for a new release when it starts and every four hours after. The update check can't be turned off yet. On macOS and Linux, Lyra's own files (session audio and documents, voiceprints, the search index, keys, and notes in its default folder) can be read only by your account.
 
 ## Build
 

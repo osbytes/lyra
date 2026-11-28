@@ -17,6 +17,21 @@ Each line has `time`, `scope`, `message` and sometimes `data`: ids, counts and t
 text of a note, a transcript or an API key. The first line after a start lists which
 configuration variables are set (names only).
 
+## The installer is blocked as unverified
+
+Lyra's builds aren't signed with an Apple Developer ID or a Windows code-signing certificate yet,
+so the system warns the first time you open one.
+
+- **macOS:** "Apple could not verify Lyra" (or "Lyra Not Opened"). Choose Done, open System
+  Settings → Privacy & Security, scroll to Security, and click **Open Anyway** next to Lyra, then
+  confirm. On macOS 14 and earlier, Control-click Lyra in Applications and choose Open instead.
+- **Windows:** SmartScreen says "Windows protected your PC". Click **More info**, then
+  **Run anyway**.
+- **Linux:** make the AppImage executable (`chmod +x` on the downloaded `.AppImage`), or install the `.deb`.
+
+To check that an installer is the one GitHub Actions built from this repository before you open
+it: `gh attestation verify <file> --owner osbytes`.
+
 ## "Lyra can't start" with a variable named
 
 An environment variable Lyra reads is set to something it can't use: a relative path, or a URL
@@ -31,7 +46,8 @@ that isn't `http`/`https`. The message names it. Fix or unset it; the variables 
   revision.
 - **"Download failed (4xx/5xx)"**: the host refused or is down. Behind a firewall, set
   `HF_ENDPOINT` to a mirror you can reach, or copy the files into `LYRA_MODELS_DIR` by hand: the
-  names, sources and hashes are in [THIRD_PARTY.md](../THIRD_PARTY.md).
+  names and sources are in [THIRD_PARTY.md](../THIRD_PARTY.md), and each file's sha256 is in the
+  source file that downloads it (listed there).
 
 ## The session shortcut does nothing
 
