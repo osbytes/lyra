@@ -4,11 +4,11 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { defaultLanguage } from '../shared/languages'
 import { DEFAULT_SEND_PARTS } from '../shared/sendParts'
-import { PANEL_WIDTHS, parseSettings, type Settings } from '../shared/settings'
+import { PANEL_WIDTHS, parseSettings, readSettings, type Settings } from '../shared/settings'
 import { writeFileAtomic } from './atomicFile'
 import { config } from './config'
 import { log } from './log'
-import { readSettingsFile, settingsForDisk } from './settingsFile'
+import { readSettingsFile, retentionUnread, settingsForDisk } from './settingsFile'
 
 export function defaultSettings(): Settings {
   return {
@@ -51,6 +51,19 @@ let current: Settings | null = null
 let stored: Record<string, unknown> = {}
 const listeners = new Set<Listener>()
 
+export type RetentionUnread = { why: 'file' | 'field'; aside: string | null }
+/**
+ * Set when the "Keep audio" choice couldn't be read at startup, until one is saved: recordings
+ * are kept meanwhile (see `retentionUnread`).
+ */
+let unreadRetention: RetentionUnread | null = null
+
+/** Why the "Keep audio" choice couldn't be read, or null once it could (or was chosen again). */
+export function audioRetentionUnread(): RetentionUnread | null {
+  getSettings()
+  return unreadRetention
+}
+
 function settingsPath(): string {
   return join(app.getPath('userData'), 'settings.json')
 }
@@ -72,7 +85,16 @@ export function getSettings(): Settings {
       })
       break
   }
-  current = parseSettings(stored, defaultSettings())
+  const { settings, rejected } = readSettings(stored, defaultSettings())
+  if (rejected.length) log('settings', 'settings file had values this build can’t use; using defaults', { rejected })
+  current = settings
+  const why = retentionUnread(read, rejected)
+  if (why) {
+    // Never the default 30 days, which the sweep would act on at once: keep every recording.
+    unreadRetention = { why, aside: read.kind === 'corrupt' ? read.aside : null }
+    current = { ...current, audioRetentionDays: null }
+    log('settings', 'keep audio setting unread; keeping recordings until it is chosen again', { why })
+  }
   return current
 }
 
@@ -94,6 +116,7 @@ export async function updateSettings(patch: Partial<Settings>): Promise<Settings
   const merged = { ...prev, ...patch, micPrompt: { ...prev.micPrompt, ...(patch.micPrompt ?? {}) } }
   const next = parseSettings(merged, prev)
   current = next
+  if ('audioRetentionDays' in patch) unreadRetention = null
   await persist(next)
   log('settings', 'updated', Object.keys(patch))
   for (const listener of listeners) listener(next, prev)

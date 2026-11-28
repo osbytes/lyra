@@ -117,13 +117,22 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
  * falls back to `base`'s value, so a hand-edited or older file never stops Lyra from starting.
  */
 export function parseSettings(input: unknown, base: Settings): Settings {
+  return readSettings(input, base).settings
+}
+
+/**
+ * `parseSettings`, plus the fields that fell back to `base` because the file's value was
+ * malformed (not merely missing): a caller deciding something destructive from one of them
+ * (the "Keep recordings" sweep) must not trust the fallback.
+ */
+export function readSettings(input: unknown, base: Settings): { settings: Settings; rejected: string[] } {
   const merged = { ...base, ...(isRecord(input) ? migrate(input) : {}) }
   const first = SettingsSchema.safeParse(merged)
-  if (first.success) return first.data
-  const bad = new Set(first.error.issues.map((issue) => issue.path[0]))
+  if (first.success) return { settings: first.data, rejected: [] }
+  const bad = new Set(first.error.issues.flatMap((issue) => (typeof issue.path[0] === 'string' ? [issue.path[0]] : [])))
   const fallback: Record<string, unknown> = base
   const repaired = Object.fromEntries(
     Object.entries(merged).map(([key, value]) => [key, bad.has(key) ? fallback[key] : value])
   )
-  return SettingsSchema.parse(repaired)
+  return { settings: SettingsSchema.parse(repaired), rejected: [...bad] }
 }
