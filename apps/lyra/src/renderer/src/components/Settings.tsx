@@ -265,7 +265,11 @@ function StartupSection({ settings, update }: SectionProps) {
           label="Start or stop a session"
           hint="Works from any app, even when Lyra is hidden."
         >
-          <HotkeyInput value={settings.hotkey} onChange={(hotkey) => void update({ hotkey })} />
+          <HotkeyInput
+            label="Session shortcut"
+            value={settings.hotkey}
+            onChange={(hotkey) => void update({ hotkey })}
+          />
           {settings.hotkey !== DEFAULT_HOTKEY ? (
             <Button type="button" onClick={() => void update({ hotkey: DEFAULT_HOTKEY })}>
               Reset
