@@ -219,9 +219,12 @@ function StorageSection({ settings, update }: SectionProps) {
  */
 type SummaryChoice = 'off' | 'local' | 'server' | 'cloud'
 
+/** The local notes model's terms (THIRD_PARTY.md): non-commercial use only. */
+const QWEN_LICENSE_URL = 'https://huggingface.co/Qwen/Qwen2.5-3B-Instruct/blob/main/LICENSE'
+
 const SUMMARY_CHOICES = [
   { value: 'off', label: 'Off' },
-  { value: 'local', label: 'On this computer', hint: 'A built-in model; nothing leaves this computer' },
+  { value: 'local', label: 'On this computer', hint: 'A built-in model for non-commercial use; nothing leaves this computer' },
   { value: 'server', label: 'Local server', hint: 'Ollama, LM Studio, llama.cpp…' },
   { value: 'cloud', label: 'Cloud model', hint: 'Anthropic, OpenAI or Google, with your key' }
 ] as const
@@ -699,7 +702,17 @@ function SummarySection({ settings, update }: SectionProps) {
       {choice === 'local' ? (
         <p className="settings-notice">
           Runs a small model on this computer, so nothing leaves it. The first time downloads about
-          2 GB; long sessions can take a few minutes.
+          2 GB; long sessions can take a few minutes. The model, Qwen2.5 3B, is licensed for
+          non-commercial use only: for work, use a local server or a cloud model.{' '}
+          {/* A new window is handed to the OS browser (lockDownContents in main). */}
+          <a
+            className="underline underline-offset-2"
+            href={QWEN_LICENSE_URL}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Read the licence
+          </a>
         </p>
       ) : null}
       {choice === 'server' ? (

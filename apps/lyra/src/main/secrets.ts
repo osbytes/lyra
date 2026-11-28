@@ -1,10 +1,12 @@
 import { app, ipcMain, safeStorage } from 'electron'
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
+import { readFile, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { PROVIDERS, ProviderId, type KeySource } from '../shared/ai'
+import { writeFileAtomic } from './atomicFile'
 import { config } from './config'
 import { log } from './log'
+import { makePrivateDir } from './privateFiles'
 import { isFromMainWindow } from './session'
 
 /**
@@ -81,9 +83,8 @@ export async function setApiKey(provider: ProviderId, key: string | null): Promi
   }
   const problem = cannotStoreKeys(provider)
   if (problem) throw new Error(problem)
-  await mkdir(join(path, '..'), { recursive: true })
-  await writeFile(`${path}.tmp`, safeStorage.encryptString(trimmed))
-  await rename(`${path}.tmp`, path)
+  await makePrivateDir(join(path, '..'))
+  await writeFileAtomic(path, safeStorage.encryptString(trimmed))
   log('secrets', 'key saved', { provider })
 }
 

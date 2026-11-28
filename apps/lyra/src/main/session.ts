@@ -33,6 +33,15 @@ export function isFromMainWindow(event: IpcMainEvent | IpcMainInvokeEvent): bool
   return win !== null && event.sender === win.webContents
 }
 
+/**
+ * For channels only the main window uses: settings, keys, the notes folder, and anything that
+ * deletes data or sends a transcript to a cloud model. The overlay shares the preload, and its
+ * page has no use for them.
+ */
+export function requireMainWindow(event: IpcMainEvent | IpcMainInvokeEvent): void {
+  if (!isFromMainWindow(event)) throw new Error('Not allowed from this window')
+}
+
 export function showMainWindow(): void {
   const win = getMainWindow()
   if (!win) return

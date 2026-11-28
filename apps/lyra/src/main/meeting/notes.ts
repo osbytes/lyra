@@ -9,6 +9,7 @@ import type {
 } from '../../shared/types'
 import { clearCheckpoint, readCheckpoint, writeCheckpoint } from '../checkpoints'
 import { log } from '../log'
+import { requireMainWindow } from '../session'
 import { settle } from '../pendingWork'
 import { changeSession, editSession, listSessions } from '../sessionStore'
 import { notesLinesOf } from './notesChunks'
@@ -364,11 +365,18 @@ export function createMeetingNotes(deps: {
       onMeetingLabeled((pageId) => {
         void writeOwed(pageId)
       })
-      ipcMain.handle('notes:generate', (_event, pageId: unknown) => generateNotes(z.string().parse(pageId), 'manual'))
+      // These two can send transcripts to a cloud model: the main window only.
+      ipcMain.handle('notes:generate', (event, pageId: unknown) => {
+        requireMainWindow(event)
+        return generateNotes(z.string().parse(pageId), 'manual')
+      })
       ipcMain.handle('notes:summaryEdited', (_event, pageId: unknown) => edited(z.string().parse(pageId)))
       ipcMain.handle('notes:state', (_event, pageId: unknown) => stateOf(z.string().parse(pageId)))
       ipcMain.handle('notes:backfillStatus', () => backfillStatus())
-      ipcMain.handle('notes:backfill', (_event, kind: unknown) => backfill(z.enum(['outdated', 'missing']).parse(kind)))
+      ipcMain.handle('notes:backfill', (event, kind: unknown) => {
+        requireMainWindow(event)
+        return backfill(z.enum(['outdated', 'missing']).parse(kind))
+      })
       ipcMain.handle('notes:stopBackfill', () => stopBackfill())
       ipcMain.handle('notes:cancel', (_event, pageId: unknown) => jobs.cancel(z.string().parse(pageId), new Error(SUMMARY_STOPPED)))
     }

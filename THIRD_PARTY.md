@@ -18,12 +18,28 @@ upstream revision and checked against its sha256 before it is loaded (`src/main/
 | Silero VAD v5.1.2, ggml build (`ggml-silero-v5.1.2.bin`) | Dropping non-speech inside each chunk, in whisper.cpp | MIT ([snakers4/silero-vad](https://github.com/snakers4/silero-vad)) | [ggml-org/whisper-vad @ 9ffd54a](https://huggingface.co/ggml-org/whisper-vad/tree/9ffd54a1e1ee413ddf265af9913beaf518d1639b) |
 | Silero VAD v5, ONNX (`silero_vad_v5.onnx`) | Where a recording's chunks start and end | MIT ([snakers4/silero-vad](https://github.com/snakers4/silero-vad)) | [k2-fsa/sherpa-onnx release `asr-models`](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models), pinned by sha256 |
 | NVIDIA Parakeet TDT 0.6B v3, int8 ONNX | Evals only (`--asr parakeet`); not downloaded by the app | CC BY 4.0 ([model card](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)); attribution: NVIDIA | [csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8 @ ed5d745](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/tree/ed5d745623472f97cfc2e6c2916ee248798fc5a8) |
+| nomic-embed-text-v1.5, Q8_0 GGUF (`nomic-embed-text-v1.5.Q8_0.gguf`) | Search by meaning (opt-in); downloaded only when it's turned on | Apache-2.0 ([model card](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5)) | [nomic-ai/nomic-embed-text-v1.5-GGUF @ 0188c9b](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/tree/0188c9bf409793f810680a5a431e7b899c46104c) |
 | Qwen2.5-3B-Instruct, Q4_K_M GGUF | Local meeting notes and titles (opt-in) | **Qwen Research License: non-commercial use only**; commercial use needs a licence from Alibaba Cloud | [Qwen/Qwen2.5-3B-Instruct-GGUF @ 7dabda4](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/tree/7dabda4d13d513e3e842b20f0d435c732f172cbe) |
 
 "Qwen is licensed under the Qwen RESEARCH LICENSE AGREEMENT, Copyright (c) Alibaba Cloud. All
 Rights Reserved." Lyra is a non-commercial project, which the licence allows. Lyra's own code is
 MIT, but the model's terms bind whoever runs it: anyone using Lyra commercially must leave local
-summaries off or get a licence from Alibaba Cloud.
+summaries off or get a licence from Alibaba Cloud. Settings says so where local summaries are
+offered.
+
+Each model's sha256 and size are in the source file that downloads it (`src/main/models.ts`,
+`src/main/meeting/speakerModel.ts`, `src/main/meeting/notesLocal.ts`,
+`src/main/searchIndex/service.ts`).
+
+## Fonts
+
+Bundled into the window from the `@fontsource` packages, under the
+[SIL Open Font License 1.1](https://openfontlicense.org), which travels with each package's files.
+
+| Font | Licence |
+| --- | --- |
+| IBM Plex Sans, IBM Plex Mono (`@fontsource/ibm-plex-sans`, `@fontsource/ibm-plex-mono`) | SIL OFL 1.1, Copyright IBM Corp. |
+| Literata (`@fontsource-variable/literata`) | SIL OFL 1.1, Copyright The Literata Project Authors |
 
 ## Word lists
 

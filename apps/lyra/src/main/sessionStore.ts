@@ -24,6 +24,7 @@ import {
   type TrackInfo
 } from './sessionManifest'
 import { passesOnDisk, tracksOnDisk } from './sessionRecovery'
+import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE } from './privateFiles'
 import type { Page, PageSummary } from '../shared/types'
 import {
   applyOp,
@@ -273,7 +274,7 @@ const docFile = (doc: SessionDoc, raw: Record<string, unknown> | undefined): str
 
 /** A new session's document. `wx`: one that appeared meanwhile (a sync client) is kept. */
 function createDocFile(root: string, id: string, doc: SessionDoc): void {
-  writeFileSync(docPathIn(root, id), docFile(doc, undefined), { flag: 'wx' })
+  writeFileSync(docPathIn(root, id), docFile(doc, undefined), { flag: 'wx', mode: PRIVATE_FILE_MODE })
 }
 
 type DocRead =
@@ -453,7 +454,7 @@ async function migrateLegacyMeeting(root: string, id: string, doc: SessionDoc, b
   if (hasDivider) editDoc(doc, { summary })
 
   const raw = join(sessionDirIn(root, id), 'raw')
-  await mkdir(raw, { recursive: true })
+  await mkdir(raw, { recursive: true, mode: PRIVATE_DIR_MODE })
   const now = new Date().toISOString()
   const pass: RawPass = {
     id: 'legacy',
@@ -479,7 +480,7 @@ async function migrateLegacyMeeting(root: string, id: string, doc: SessionDoc, b
   for (const name of ['mic', 'system'] as const) {
     const from = join(root, '.audio', `${stemOf(id)}.${name}.wav`)
     if (!existsSync(from)) continue
-    await mkdir(audioDir, { recursive: true })
+    await mkdir(audioDir, { recursive: true, mode: PRIVATE_DIR_MODE })
     const to = join(audioDir, `${name}.wav`)
     await copyFile(from, to)
     await unlink(from)
@@ -502,7 +503,7 @@ async function migrateNote(id: string, root: string): Promise<Entry> {
   const page = parsePage(raw, id, info.mtime.toISOString())
   const doc = emptyDoc({ title: page.title === 'Untitled' ? '' : page.title, notes: '' })
   const dir = sessionDirIn(root, id)
-  mkdirSync(dir, { recursive: true })
+  mkdirSync(dir, { recursive: true, mode: PRIVATE_DIR_MODE })
   const legacy = await readLegacyMeta(root, id)
   const meeting = legacy ? await migrateLegacyMeeting(root, id, doc, page.body, legacy) : null
   editDoc(doc, { notes: meeting ? meeting.notes : page.body })
@@ -991,7 +992,7 @@ function sidecarOf(id: string, manifest: Manifest, snapshot: SessionSnapshot, bo
 /** Keeps a copy of an export that was changed outside Lyra, before it is overwritten. */
 async function backUpExternalEdit(entry: Entry, current: string): Promise<void> {
   const dir = join(sessionDirIn(entry.root, entry.id), 'external')
-  await mkdir(dir, { recursive: true })
+  await mkdir(dir, { recursive: true, mode: PRIVATE_DIR_MODE })
   const name = `${timestampStem(new Date())}${extname(entry.id)}`
   await writeFile(join(dir, name), current, 'utf8')
   log('sessions', 'kept a copy of an outside edit before re-exporting', { id: entry.id, name })
@@ -1166,7 +1167,7 @@ export async function createSession(options: CreateSessionOptions = {}): Promise
     try {
       markOwnWrite(id)
       // `wx` claims the name, so two sessions started in the same second can't collide.
-      await writeFile(resolveInNotes(id), text, { encoding: 'utf8', flag: 'wx' })
+      await writeFile(resolveInNotes(id), text, { encoding: 'utf8', flag: 'wx', mode: PRIVATE_FILE_MODE })
     } catch (error) {
       creating.delete(id)
       done()
@@ -1177,7 +1178,7 @@ export async function createSession(options: CreateSessionOptions = {}): Promise
       const root = notesDir()
       const doc = emptyDoc({ title, notes: '' })
       // Synchronous from here on, so the session is complete before anyone else runs.
-      mkdirSync(sessionDirIn(root, id), { recursive: true })
+      mkdirSync(sessionDirIn(root, id), { recursive: true, mode: PRIVATE_DIR_MODE })
       createDocFile(root, id, doc)
       const manifest: Manifest = {
         version: MANIFEST_VERSION,
@@ -1228,7 +1229,7 @@ export async function deleteSession(id: string): Promise<void> {
   // the system trash when Lyra quits (or on the next start, after a crash).
   const held = join(trashRoot(), id)
   await discard(held)
-  await mkdir(held, { recursive: true })
+  await mkdir(held, { recursive: true, mode: PRIVATE_DIR_MODE })
   const moves: TrashMove[] = []
   const sidecar = sidecarName(id)
   const files: [string, string][] = [
@@ -1522,7 +1523,7 @@ export async function reexportDirtySessions(): Promise<number> {
 export async function moveSessionFiles(fromDir: string, id: string): Promise<void> {
   const fromSession = join(fromDir, '.sessions', id)
   if (existsSync(fromSession)) {
-    await mkdir(sessionsRoot(), { recursive: true })
+    await mkdir(sessionsRoot(), { recursive: true, mode: PRIVATE_DIR_MODE })
     await copyDir(fromSession, join(sessionsRoot(), id))
     await rm(fromSession, { recursive: true, force: true })
   }
@@ -1536,7 +1537,7 @@ export async function moveSessionFiles(fromDir: string, id: string): Promise<voi
 }
 
 async function copyDir(from: string, to: string): Promise<void> {
-  await mkdir(to, { recursive: true })
+  await mkdir(to, { recursive: true, mode: PRIVATE_DIR_MODE })
   for (const entry of await readdir(from, { withFileTypes: true })) {
     const source = join(from, entry.name)
     const target = join(to, entry.name)

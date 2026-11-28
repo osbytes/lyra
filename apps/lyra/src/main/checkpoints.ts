@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { z } from 'zod'
 import { writeFileAtomic } from './atomicFile'
 import { log } from './log'
+import { PRIVATE_DIR_MODE } from './privateFiles'
 import { sessionCheckpointDir } from './sessionStore'
 
 /**
@@ -46,7 +47,7 @@ export async function readCheckpoint<T>(
 /** Replaces the checkpoint atomically; a failure is logged, never thrown (it only costs a redo). */
 export async function writeCheckpoint(id: string, name: CheckpointName, value: unknown): Promise<void> {
   try {
-    await mkdir(sessionCheckpointDir(id), { recursive: true })
+    await mkdir(sessionCheckpointDir(id), { recursive: true, mode: PRIVATE_DIR_MODE })
     await writeFileAtomic(pathOf(id, name), JSON.stringify(value))
   } catch (error) {
     log('checkpoint', 'could not save a checkpoint', { id, name, error: errorMessage(error) })

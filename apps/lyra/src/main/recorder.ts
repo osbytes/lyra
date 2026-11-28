@@ -15,8 +15,10 @@ import {
   type Untranscribed
 } from './livePass'
 import { log } from './log'
+import { requireMainWindow } from './session'
 import { notifyLabeled } from './meeting/events'
 import { clearOwed, owe } from './pendingWork'
+import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE } from './privateFiles'
 import { resolveInNotes } from './pages'
 import { sessionAudioDir, sessionRawDir, sessionsRoot, updateManifest, type TrackInfo } from './sessionStore'
 import { TakeWriter } from './takeWriter'
@@ -176,7 +178,7 @@ async function openTrack(pageId: string, track: AudioTrack, padTo: number): Prom
   const path = trackPath(pageId, track)
   const exists = existsSync(path) && (await stat(path)).size >= HEADER_BYTES
   // The header goes in first, so the stream only ever appends audio and never touches it.
-  if (!exists) await writeFile(path, wavHeader(0))
+  if (!exists) await writeFile(path, wavHeader(0), { mode: PRIVATE_FILE_MODE })
   const existing = exists ? await dataBytes(path) : 0
   const stream = createWriteStream(path, { flags: 'r+', start: HEADER_BYTES + existing })
   const file: TrackFile = { track, path, stream, bytes: existing, base: existing, error: null }
@@ -200,7 +202,7 @@ async function patchHeaders(recording: Recording): Promise<void> {
 async function start(pageId: string, withSystem: boolean): Promise<number> {
   resolveInNotes(pageId)
   if (active) await stop()
-  await mkdir(sessionAudioDir(pageId), { recursive: true })
+  await mkdir(sessionAudioDir(pageId), { recursive: true, mode: PRIVATE_DIR_MODE })
   const micBytes = await dataBytes(trackPath(pageId, 'mic'))
   const systemBytes = await dataBytes(trackPath(pageId, 'system'))
   // A take cut short by a crash can leave one track longer than the other: both carry on from the
@@ -647,7 +649,8 @@ export const recorderFixture = {
 export function registerRecorderIpc(options: { identifySpeakers: boolean; transcribe: boolean }): void {
   identifySpeakers = options.identifySpeakers
   transcribeAudio = options.transcribe
-  ipcMain.handle('recorder:start', (_event, pageId: unknown, withSystem: unknown) => {
+  ipcMain.handle('recorder:start', (event, pageId: unknown, withSystem: unknown) => {
+    requireMainWindow(event)
     if (typeof pageId !== 'string') throw new Error('Invalid page id')
     return start(pageId, withSystem === true)
   })

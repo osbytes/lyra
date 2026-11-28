@@ -10,11 +10,9 @@ import {
   powerMonitor,
   session,
   shell,
-  type IpcMainEvent,
-  type IpcMainInvokeEvent,
   type WebContents
 } from 'electron'
-import { release } from 'node:os'
+import { homedir, release } from 'node:os'
 import { join } from 'node:path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { systemAudioSource } from './systemAudioSource'
@@ -52,12 +50,14 @@ import {
   reexportDirtySessions,
   restoreSession,
   flushAllSessions,
+  sessionsRoot,
   getSessionPage as getPage,
   listSessions as listPages,
   openSessionFor,
   saveSessionPage as savePage
 } from './sessionStore'
 import { registerHotkeys, unregisterHotkeys } from './hotkey'
+import { tightenDir } from './privateFiles'
 import { registerMicPrompt, stopMicPrompt } from './micprompt'
 import { exportIgnoredApps, importIgnoredApps } from './ignoredAppsFile'
 import { registerOverlay, watchMainWindow } from './overlay'
@@ -65,8 +65,8 @@ import { registerPowerHandling, watchSessionEnd } from './power'
 import { startResourceLog } from './resources'
 import {
   getMainWindow,
-  isFromMainWindow,
   registerSessionIpc,
+  requireMainWindow,
   onSessionState,
   resetSessionState,
   setMainWindow,
@@ -207,14 +207,6 @@ function isOwnWindow(contents: WebContents): boolean {
 
 function isMainContents(contents: WebContents): boolean {
   return contents === getMainWindow()?.webContents
-}
-
-/**
- * Settings, keys and the notes folder are changed only from the main window. The overlay shares
- * its preload, and its page has no use for them.
- */
-function requireMainWindow(event: IpcMainEvent | IpcMainInvokeEvent): void {
-  if (!isFromMainWindow(event)) throw new Error('Not allowed from this window')
 }
 
 /** The app's top band (`--band` in styles.css), which the window controls share. */
@@ -377,10 +369,20 @@ function registerIpc(): void {
     requireMainWindow(event)
     return revealNotesFolder()
   })
-  ipcMain.handle('pages:save', (_event, page: unknown) => savePage(SavePageArg.parse(page)))
-  ipcMain.handle('pages:delete', (_event, id: unknown) => deletePage(PageIdArg.parse(id)))
-  ipcMain.handle('pages:restore', (_event, id: unknown) => restoreSession(PageIdArg.parse(id)))
-  ipcMain.handle('pages:reveal', (_event, id: unknown) => {
+  ipcMain.handle('pages:save', (event, page: unknown) => {
+    requireMainWindow(event)
+    return savePage(SavePageArg.parse(page))
+  })
+  ipcMain.handle('pages:delete', (event, id: unknown) => {
+    requireMainWindow(event)
+    return deletePage(PageIdArg.parse(id))
+  })
+  ipcMain.handle('pages:restore', (event, id: unknown) => {
+    requireMainWindow(event)
+    return restoreSession(PageIdArg.parse(id))
+  })
+  ipcMain.handle('pages:reveal', (event, id: unknown) => {
+    requireMainWindow(event)
     shell.showItemInFolder(resolveInNotes(PageIdArg.parse(id)))
   })
   ipcMain.handle('sessions:open', (event, id: unknown) =>
@@ -654,6 +656,7 @@ void app.whenReady().then(() => {
     await repairInterruptedAudio().catch((error: unknown) => {
       log('app', 'could not repair interrupted audio', error instanceof Error ? error.message : String(error))
     })
+    await tightenFolders()
     // Sessions deleted before a crash were never emptied into the system trash.
     void emptySessionTrash()
     // A crash mid-export leaves a note file behind its document.
@@ -687,6 +690,27 @@ void app.whenReady().then(() => {
     else createWindow()
   })
 })
+
+/**
+ * Folders written before Lyra kept its files owner-only (privateFiles.ts): its data folder
+ * (voices, keys, the search index, settings), every session's audio and documents, and the notes
+ * folder only when it's Lyra's own default, never one the person chose.
+ */
+async function tightenFolders(): Promise<void> {
+  const notes = getSettings().notesDir
+  const folders = {
+    userData: app.getPath('userData'),
+    sessions: sessionsRoot(),
+    ...(notes === join(homedir(), '.lyra') ? { notes } : {})
+  }
+  for (const [name, folder] of Object.entries(folders)) {
+    const changed = await tightenDir(folder).catch((error: unknown) => {
+      log('app', 'could not make a folder owner-only', { folder: name, error: errorMessage(error) })
+      return false
+    })
+    if (changed) log('app', 'made a folder owner-only', { folder: name })
+  }
+}
 
 /** Longest the app waits on all its own shutdown work before quitting anyway. */
 const QUIT_FLUSH_MS = 12_000
