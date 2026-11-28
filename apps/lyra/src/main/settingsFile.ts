@@ -51,6 +51,17 @@ export function readSettingsFile(path: string): SettingsFileRead {
   return { kind: 'ok', raw: parsed }
 }
 
+/**
+ * Why the "Keep audio" choice can't be trusted, or null when it can. A file that couldn't be
+ * read (`file`), or a value the schema refused (`field`: a hand edit, or a value a newer Lyra
+ * allows), falls back to a default the person may never have chosen; the retention sweep must
+ * not delete recordings on that, so they're kept until a value is chosen again.
+ */
+export function retentionUnread(read: SettingsFileRead, rejected: readonly string[]): 'file' | 'field' | null {
+  if (read.kind === 'corrupt') return 'file'
+  return rejected.includes('audioRetentionDays') ? 'field' : null
+}
+
 /** The settings over what the file held, so keys a newer Lyra wrote survive this one saving. */
 export function settingsForDisk(stored: Record<string, unknown>, settings: object): Record<string, unknown> {
   return { ...stored, ...settings }

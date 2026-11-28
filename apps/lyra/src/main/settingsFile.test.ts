@@ -2,7 +2,8 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } fro
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { corruptCopyPath, readSettingsFile, settingsForDisk } from './settingsFile'
+import { readSettings, type Settings } from '../shared/settings'
+import { corruptCopyPath, readSettingsFile, retentionUnread, settingsForDisk } from './settingsFile'
 
 const dir = (): string => mkdtempSync(join(tmpdir(), 'lyra-settings-'))
 
@@ -40,5 +41,66 @@ describe('settingsForDisk', () => {
   it('keeps keys this build does not know, under the ones it does', () => {
     const stored = { hotkey: 'old', fromTheFuture: { on: true } }
     expect(settingsForDisk(stored, { hotkey: 'new' })).toEqual({ hotkey: 'new', fromTheFuture: { on: true } })
+  })
+})
+
+describe('retentionUnread', () => {
+  // What main's defaults hold: 30 days, which the sweep would act on at startup.
+  const defaults: Settings = {
+    notesDir: '/tmp/notes',
+    fileFormat: 'txt',
+    micDeviceId: null,
+    hotkey: 'Alt+Space',
+    launchAtLogin: false,
+    micPrompt: { enabled: false, ignoredApps: [] },
+    meetingPrompt: true,
+    audioRetentionDays: 30,
+    captureSystemAudio: true,
+    transcriptionLanguage: 'auto',
+    vocabulary: [],
+    notesEngine: 'off',
+    cloudProvider: 'anthropic',
+    cloudModel: null,
+    cloudBaseUrl: null,
+    meetingNoticeSeen: false,
+    semanticSearch: false,
+    largerSpeakerModel: false,
+    sendToParts: [],
+    sidebar: true,
+    sidebarWidth: 260
+  }
+
+  const read = (text: string) => {
+    const path = join(dir(), 'settings.json')
+    writeFileSync(path, text)
+    const file = readSettingsFile(path)
+    const { settings, rejected } = readSettings(file.kind === 'ok' ? file.raw : {}, defaults)
+    return { settings, why: retentionUnread(file, rejected) }
+  }
+
+  it('does not trust the default when the file is corrupt', () => {
+    const { settings, why } = read('{"audioRetentionDays": null, ')
+    expect(settings.audioRetentionDays).toBe(30)
+    expect(why).toBe('file')
+  })
+
+  it('does not trust the default when only the retention value is unusable', () => {
+    for (const value of ['"forever"', '-1', '99999']) {
+      const { settings, why } = read(`{"audioRetentionDays": ${value}, "hotkey": "Alt+K"}`)
+      expect(settings.audioRetentionDays).toBe(30)
+      expect(settings.hotkey).toBe('Alt+K')
+      expect(why).toBe('field')
+    }
+  })
+
+  it('trusts a value that was read, and a default for a field never written', () => {
+    expect(read('{"audioRetentionDays": null}')).toMatchObject({ settings: { audioRetentionDays: null }, why: null })
+    expect(read('{"audioRetentionDays": 7}').why).toBeNull()
+    expect(read('{"hotkey": "Alt+K"}').why).toBeNull()
+    expect(retentionUnread({ kind: 'missing' }, [])).toBeNull()
+  })
+
+  it('does not blame retention for another field that fell back', () => {
+    expect(read('{"audioRetentionDays": 7, "fileFormat": "docx"}').why).toBeNull()
   })
 })

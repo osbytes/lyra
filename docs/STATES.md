@@ -78,6 +78,12 @@ indicator, only a failure. Spinners stop under reduced motion; the words carry t
 - Blocked before it starts: say what still works, link to the exact system setting, clear it
   once fixed.
 - A crashed pane: "Your notes are safe" first, then Reload this pane.
+- A session that couldn't be saved: an Activity row (`save:<pageId>`) with the reason and
+  Retry, until a write lands. The changes stay in memory and are retried with backoff
+  (`src/main/docSave.ts`); the session isn't unloaded while it holds unsaved changes.
+- Settings that couldn't be read: nothing destructive acts on a fallback value. An unreadable
+  "Keep audio" keeps every recording until it's chosen again, and says so in Activity
+  (`settings:retention`).
 
 Retry on its own only when it's free and transient (download drops, three times with backoff),
 never a paid cloud call more than once. Keep the work: a failed summary keeps the old one.
