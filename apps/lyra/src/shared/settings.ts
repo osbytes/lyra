@@ -8,6 +8,13 @@ import { Vocabulary } from './vocabulary'
 export const NoteFormat = z.enum(['txt', 'md'])
 export type NoteFormat = z.infer<typeof NoteFormat>
 
+/**
+ * How Lyra keeps itself current from its GitHub releases: download in the background and install
+ * on the next restart, only say when there is one, or look only when asked.
+ */
+export const UpdateMode = z.enum(['auto', 'notify', 'off'])
+export type UpdateMode = z.infer<typeof UpdateMode>
+
 /** Windows (`C:\…`, `\\server\…`) or POSIX. Checked here because the renderer has no `node:path`. */
 const AbsolutePath = z
   .string()
@@ -55,6 +62,7 @@ export const SettingsSchema = z.object({
   /** Electron accelerator for the global start/stop shortcut. */
   hotkey: z.string(),
   launchAtLogin: z.boolean(),
+  updates: UpdateMode,
   /** Any app taking the mic offers a session. `ignoredApps` holds names the user said "Don't ask" for. */
   micPrompt: z.object({ enabled: z.boolean(), ignoredApps: z.array(z.string()) }),
   /** A meeting (Zoom, Teams, Meet in a browser, …) taking the mic offers to record it. */

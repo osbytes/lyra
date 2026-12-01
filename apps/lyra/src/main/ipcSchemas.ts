@@ -52,6 +52,7 @@ const SettingsPatchSchema = z
     micDeviceId: field.micDeviceId.exactOptional(),
     hotkey: field.hotkey.exactOptional(),
     launchAtLogin: field.launchAtLogin.exactOptional(),
+    updates: field.updates.exactOptional(),
     micPrompt: field.micPrompt.exactOptional(),
     meetingPrompt: field.meetingPrompt.exactOptional(),
     audioRetentionDays: field.audioRetentionDays.exactOptional(),
