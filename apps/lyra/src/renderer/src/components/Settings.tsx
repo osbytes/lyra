@@ -41,6 +41,7 @@ import { PeopleSettings } from './People'
 import { PermissionRow } from './Permissions'
 import { CommitInput, Row, Section, type SectionProps, type Update } from './SettingsParts'
 import { tip } from './Tooltip'
+import { UpdatesSection } from './Updates'
 import { UsageChart } from './UsageChart'
 import { VocabularyEditor } from './Vocabulary'
 import { Button } from './ui/button'
@@ -62,6 +63,7 @@ const CHANGE_LABELS: Partial<Record<keyof SettingsValue, string>> = {
   micDeviceId: 'Changed the microphone',
   hotkey: 'Changed the session shortcut',
   launchAtLogin: 'Changed open at login',
+  updates: 'Changed how Lyra updates',
   captureSystemAudio: 'Changed computer audio capture',
   transcriptionLanguage: 'Changed the transcription language',
   notesEngine: 'Changed session summaries',
@@ -1160,7 +1162,12 @@ export function SettingsDialog({ settings, update: rawUpdate, issues, onClose, f
               </Section>
             ) : null}
             {tab === 'performance' ? <PerformanceSection /> : null}
-            {tab === 'about' ? <AboutSettings /> : null}
+            {tab === 'about' ? (
+              <>
+                <UpdatesSection settings={settings} update={update} />
+                <AboutSettings />
+              </>
+            ) : null}
           </ScrollArea>
         </div>
       </div>

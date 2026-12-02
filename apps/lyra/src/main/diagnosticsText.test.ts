@@ -9,6 +9,7 @@ const settings: Settings = {
   micDeviceId: null,
   hotkey: 'Alt+Space',
   launchAtLogin: false,
+  updates: 'auto',
   micPrompt: { enabled: false, ignoredApps: [] },
   meetingPrompt: false,
   audioRetentionDays: 30,

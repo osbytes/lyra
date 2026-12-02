@@ -1714,6 +1714,21 @@ export async function runUiSmoke(win: BrowserWindow): Promise<void> {
         if (!Array.isArray(modelStates) || modelStates.some((entry) => !['semanticSearch', 'localNotes'].includes(entry.feature) || typeof entry.model !== 'string')) {
           fail('model status: ' + JSON.stringify(modelStates))
         }
+        // Updates: a test run never updates, so a check answers "unavailable" and fetches nothing;
+        // the mode is a setting, and an unknown one is refused.
+        await window.api.checkForUpdates()
+        const updateStatus = await new Promise((resolve) => {
+          const stop = window.api.onUpdateStatus((status) => {
+            stop()
+            resolve(status)
+          })
+        })
+        if (updateStatus.state !== 'unavailable') fail('update status in a test run: ' + JSON.stringify(updateStatus))
+        const updatesBefore = (await window.api.getSettings()).updates
+        if (updatesBefore !== 'auto') fail('updates default: ' + JSON.stringify(updatesBefore))
+        if ((await window.api.updateSettings({ updates: 'notify' })).updates !== 'notify') fail('updates: notify not saved')
+        if ((await window.api.updateSettings({ updates: 'sometimes' })).updates !== 'notify') fail('updates took an unknown mode')
+        await window.api.updateSettings({ updates: updatesBefore })
         const stopModelStatus = window.api.onModelStatus(() => {})
         if (typeof stopModelStatus !== 'function') fail('onModelStatus returned no unsubscribe')
         stopModelStatus()

@@ -142,6 +142,7 @@ const api: VoicePagesApi = {
       ipcRenderer.removeListener('whisper:status', listener)
     }
   },
+  checkForUpdates: () => ipcRenderer.invoke('updater:check'),
   startUpdate: () => ipcRenderer.invoke('updater:start'),
   installUpdate: () => ipcRenderer.invoke('updater:install'),
   onUpdateStatus: (callback) => {

@@ -17,6 +17,8 @@ export function defaultSettings(): Settings {
     micDeviceId: null,
     hotkey: 'CommandOrControl+Shift+Space',
     launchAtLogin: false,
+    // On: it only fetches Lyra's own releases, and installs on the next restart, never mid-session.
+    updates: 'auto',
     micPrompt: { enabled: false, ignoredApps: [] },
     // On: it only asks, never records, and runs on this computer (see meetingApps.ts).
     meetingPrompt: true,
