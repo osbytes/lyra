@@ -15,7 +15,7 @@ import {
 import { homedir, release } from 'node:os'
 import { join } from 'node:path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
-import { systemAudioSource } from './systemAudioSource'
+import { systemAudioSource, usesAudioTap } from './systemAudioSource'
 import { installAppMenu } from './appMenu'
 import { isAppPage, type AppPages } from './appOrigin'
 import { checkConfig, config, ConfigError, configSummary } from './config'
@@ -94,7 +94,7 @@ import { getDiagnostics, noteWhisperUsed, revealFolder } from './diagnostics'
 import { cancelModelDownload } from './models'
 import { modelStatuses, onModelRetry, retryModel } from './modelStatus'
 import { detectServers, listServerModels, testWriter } from './notesServers'
-import { openPermissionSettings, permissionStatus } from './permissions'
+import { ensureSystemAudioAsked, openPermissionSettings, permissionStatus } from './permissions'
 import { installedPromptApps, openInPromptApp } from './promptApps'
 import { PromptAppRequest } from '../shared/promptApps'
 import { createTray } from './tray'
@@ -514,12 +514,23 @@ function registerPermissions(): void {
   // Meetings ask for system audio via getDisplayMedia; answer with the loopback
   // device and the primary screen (its video track is discarded), so no picker shows.
   const audio = systemAudioSource(process.platform, release())
-  log('capture', 'system audio source', { audio })
+  const audioTap = usesAudioTap(process.platform, release())
+  log('capture', 'system audio source', { audio, audioTap })
   session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
     const main = getMainWindow()
     const frame = request.frame
     if (!main || frame?.top !== main.webContents.mainFrame || !isAppPage(frame.url, pages)) {
       callback({})
+      return
+    }
+    if (audioTap) {
+      // macOS 14.2+ records computer audio through a Core Audio tap, which needs System Audio
+      // Recording; ask for it here, the first time, since Chromium only checks it. The video
+      // track is discarded, so it comes from Lyra's own window: a screen would need Screen
+      // Recording too, for nothing.
+      void ensureSystemAudioAsked().then(() => {
+        callback({ video: frame, audio: 'loopback' })
+      })
       return
     }
     desktopCapturer.getSources({ types: ['screen'] }).then(

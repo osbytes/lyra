@@ -208,7 +208,9 @@ export function useDictation({ getDeviceId }: Options) {
         // Why, when the OS can say: a refused permission has a settings page to send them to.
         window.api.permissionStatus().then(
           (status) => {
-            if (status.screen !== 'granted') changeSystem('blocked')
+            // Unknown (no helper, older macOS) isn't a refusal.
+            const refused = status.systemAudio === 'denied' || status.systemAudio === 'restricted'
+            if (refused) changeSystem('blocked')
           },
           () => {
             // The plain message stands.

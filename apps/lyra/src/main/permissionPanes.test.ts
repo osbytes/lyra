@@ -6,14 +6,14 @@ describe('permissionPane', () => {
     expect(permissionPane('darwin', 'microphone')).toBe(
       'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone'
     )
-    expect(permissionPane('darwin', 'screen')).toBe(
+    expect(permissionPane('darwin', 'systemAudio')).toBe(
       'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'
     )
   })
 
   it('has only the microphone page on Windows and nothing elsewhere', () => {
     expect(permissionPane('win32', 'microphone')).toBe('ms-settings:privacy-microphone')
-    expect(permissionPane('win32', 'screen')).toBeNull()
+    expect(permissionPane('win32', 'systemAudio')).toBeNull()
     expect(permissionPane('linux', 'microphone')).toBeNull()
   })
 })

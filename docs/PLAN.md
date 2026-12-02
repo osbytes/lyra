@@ -144,7 +144,7 @@ Speaker labeling is far more accurate on a full recording after the session than
 - **Session type:** sessions are either *Dictation* (today's behavior) or *Meeting* (record audio, capture system audio, run the speaker pass when the session ends). Pick it from the dock, the hotkey (a second hotkey or a modifier) or the §5 popup. The popup defaults to *Meeting*, since another app holding the mic usually means a call.
 - **System audio (the other side of a call):**
   - **Windows:** `session.setDisplayMediaRequestHandler` with `audio: 'loopback'`, then `getDisplayMedia` in the renderer. No picker or permission prompt.
-  - **macOS:** Electron's ScreenCaptureKit loopback, macOS 13+ only. Needs the Screen Recording permission, so add an onboarding step that explains why. Older macOS gets mic only and Settings says so.
+  - **macOS:** Chromium's Core Audio tap loopback, macOS 14.2+. Needs the System Audio Recording permission, which Lyra asks for the first time (`native/mac/audiocapture.swift`); the discarded video track is Lyra's own window, so no Screen Recording. Before 14.2 it falls back to ScreenCaptureKit with the primary screen, which needs Screen Recording.
   - **Linux:** capture the PulseAudio/PipeWire `.monitor` source as a regular input device. Best effort.
 - **Mixing:** keep mic and system audio as **two tracks**.
   - The mic track is almost always *you*, which is a free speaker hint.

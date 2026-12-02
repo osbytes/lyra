@@ -226,7 +226,7 @@ export type NotesBackfillResult = { written: number; failed: number; stopped: bo
 export type NotesTestResult = { ok: true; ms: number; onDevice: boolean } | { ok: false; error: string }
 
 /** A permission the OS asks the user for. */
-export type PermissionKind = 'microphone' | 'screen'
+export type PermissionKind = 'microphone' | 'systemAudio'
 /** As `systemPreferences.getMediaAccessStatus` reports it; 'granted' where the OS doesn't ask. */
 export type PermissionState = 'not-determined' | 'granted' | 'denied' | 'restricted' | 'unknown'
 export type PermissionStatus = Record<PermissionKind, PermissionState>

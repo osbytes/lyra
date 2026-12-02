@@ -48,7 +48,7 @@ Grant microphone access when prompted. Models download on first use:
   for non-commercial use only (see [THIRD_PARTY.md](THIRD_PARTY.md))
 - **Search model** (~146 MB), only if you turn on search by meaning
 
-On macOS, capturing a call's audio needs Screen Recording permission.
+On macOS, capturing a call's audio needs System Audio Recording permission; Lyra asks the first time.
 
 ## Privacy
 

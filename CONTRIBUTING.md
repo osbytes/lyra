@@ -12,7 +12,7 @@ pnpm install
 pnpm dev
 ```
 
-On macOS, grant microphone access when prompted. The first **Record** click downloads the Whisper `large-v3-turbo` model (~575 MB) into the app data folder.
+On macOS, grant microphone access when prompted. In development macOS asks on behalf of **Electron**, not your terminal (`pnpm dev` starts it through `build/helpers/devlaunch`, built with the other helpers; it needs Xcode's command line tools), so System Audio Recording is listed under Electron. The first **Record** click downloads the Whisper `large-v3-turbo` model (~575 MB) into the app data folder.
 
 The website lives in `apps/website` (Next.js). Run it with `pnpm dev:web` and open http://localhost:3100.
 

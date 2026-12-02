@@ -7,9 +7,10 @@ import type { PermissionKind } from '../shared/types'
 const PANES: Partial<Record<NodeJS.Platform, Partial<Record<PermissionKind, string>>>> = {
   darwin: {
     microphone: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
-    screen: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'
+    // Screen & System Audio Recording: Lyra is listed under "System Audio Recording Only".
+    systemAudio: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'
   },
-  // Windows has no screen-capture permission; loopback audio needs none.
+  // Windows loopback audio needs no permission.
   win32: { microphone: 'ms-settings:privacy-microphone' }
 }
 

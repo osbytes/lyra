@@ -19,3 +19,20 @@ export function systemAudioSource(platform: string, release: string): SystemAudi
   const build = Number(release.split('.')[2])
   return Number.isInteger(build) && build >= PROCESS_LOOPBACK_BUILD ? 'loopbackWithoutChrome' : 'loopback'
 }
+
+/** Darwin 23.2 is macOS 14.2, the first with Core Audio taps. */
+const AUDIO_TAP_DARWIN = [23, 2] as const
+
+/**
+ * Whether macOS records computer audio through a Core Audio tap (14.2+), which needs System
+ * Audio Recording and no screen. Older macOS falls back to ScreenCaptureKit, which captures
+ * audio alongside a display and so needs a screen source and Screen Recording.
+ * `release` is `os.release()`: "25.6.0" on macOS 26.
+ */
+export function usesAudioTap(platform: string, release: string): boolean {
+  if (platform !== 'darwin') return false
+  const [major = Number.NaN, minor = 0] = release.split('.').map(Number)
+  if (!Number.isInteger(major)) return false
+  const [tapMajor, tapMinor] = AUDIO_TAP_DARWIN
+  return major > tapMajor || (major === tapMajor && minor >= tapMinor)
+}

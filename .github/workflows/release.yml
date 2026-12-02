@@ -179,9 +179,13 @@ jobs:
             echo "::error::node-llama-cpp is missing from $RESOURCES/llama (scripts/prepare-llama.cjs)"
             exit 1
           fi
-          if [ "$RUNNER_OS" = macOS ] && [ ! -x "$RESOURCES/micwatch" ]; then
-            echo "::error::the micwatch helper is missing from $RESOURCES (scripts/build-mac-helpers.cjs)"
-            exit 1
+          if [ "$RUNNER_OS" = macOS ]; then
+            for helper in micwatch audiocapture; do
+              if [ ! -x "$RESOURCES/$helper" ]; then
+                echo "::error::the $helper helper is missing from $RESOURCES (scripts/build-mac-helpers.cjs)"
+                exit 1
+              fi
+            done
           fi
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a "$APP" smoke; else "$APP" smoke; fi
       # Both Mac builds write latest-mac.yml; the Intel one is renamed so the publish job can merge
