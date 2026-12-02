@@ -447,7 +447,7 @@ function RecordingSection({
         label="Capture computer audio"
         hint={
           mac
-            ? 'Records the other side of calls (Zoom, Meet, Teams). macOS asks for Screen Recording permission for this.'
+            ? 'Records the other side of calls (Zoom, Meet, Teams). macOS asks for System Audio Recording permission for this.'
             : 'Records the other side of calls (Zoom, Meet, Teams).'
         }
       >
@@ -474,7 +474,7 @@ function RecordingSection({
         Recording other people usually requires their consent. Session audio, transcripts and
         voiceprints stay on this computer.
       </p>
-      {settings.captureSystemAudio ? <PermissionRow kind="screen" status={permissions} /> : null}
+      {settings.captureSystemAudio ? <PermissionRow kind="systemAudio" status={permissions} /> : null}
       <RetentionRow settings={settings} save={saveRetention} />
     </Section>
   )

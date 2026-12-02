@@ -227,7 +227,7 @@ export function SystemAudioMessage({
               type="button"
               className="toast-action"
               onClick={() => {
-                window.api.openPermissionSettings('screen').then(
+                window.api.openPermissionSettings('systemAudio').then(
                   (opened) => {
                     if (!opened) notify('Open your system settings to change this.')
                   },

@@ -120,7 +120,7 @@ export const ModelNameArg = z
 export const ModelFeatureArg = z.enum(['semanticSearch', 'localNotes'])
 
 /** `permissions:openSettings`. Main maps each to a fixed system settings page. */
-export const PermissionKindArg = z.enum(['microphone', 'screen'])
+export const PermissionKindArg = z.enum(['microphone', 'systemAudio'])
 
 /** `diagnostics:reveal`. Main maps each to a fixed folder. */
 export const RevealTargetArg = z.enum(['logs', 'models'])

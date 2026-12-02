@@ -1706,7 +1706,7 @@ export async function runUiSmoke(win: BrowserWindow): Promise<void> {
         if (!info.version || !Array.isArray(info.places) || info.places.length !== 4) fail('diagnostics: ' + JSON.stringify(info))
         if (info.text.includes('Smoke page') || info.text.includes('hello from smoke')) fail('diagnostics carried note text')
         const perms = await window.api.permissionStatus()
-        if (!perms.microphone || !perms.screen) fail('permission status: ' + JSON.stringify(perms))
+        if (!perms.microphone || !perms.systemAudio) fail('permission status: ' + JSON.stringify(perms))
         if ((await window.api.cancelModelDownload('no-such-model.bin')) !== false) fail('cancelled a download that was not running')
         if (!(await refuses(() => window.api.cancelModelDownload('../settings.json')))) fail('models:cancel took a path')
         // Model status: a list of known features, a subscription, and Retry only for real features.

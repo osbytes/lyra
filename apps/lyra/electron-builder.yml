@@ -45,6 +45,8 @@ mac:
   extraResources:
     - from: build/helpers/micwatch
       to: micwatch
+    - from: build/helpers/audiocapture
+      to: audiocapture
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
     NSMicrophoneUsageDescription: Lyra records audio so it can transcribe your pages on this device.
