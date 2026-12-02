@@ -167,13 +167,15 @@ async function checkNotesWriters(): Promise<void> {
   const fail = (message: string): never => {
     throw new Error(`notes writers: ${message}`)
   }
-  const notes = {
-    decisions: [' Ship Friday '],
-    actionItems: [{ owner: 'Sam', task: 'Fix the installer' }, { owner: '', task: 'Update the changelog' }],
-    openQuestions: [''],
-    summary: ' Planned the release. '
-  }
-  const local = createFakeNotesWriter({ notes, title: 'Local title' })
+  const local = createFakeNotesWriter({
+    notes: {
+      decisions: [{ text: 'Ship Friday', at: 0 }],
+      actionItems: [{ owner: 'Sam', task: 'Fix the installer', at: 0 }],
+      openQuestions: [],
+      summary: [{ text: 'Planned the release.', at: null }]
+    },
+    title: 'Local title'
+  })
   const withSettings = (patch: Partial<Settings>, keys: Partial<Record<ProviderId, string>> = {}) =>
     chooseWriter({
       settings: () => ({ ...getSettings(), ...patch }),
@@ -198,8 +200,18 @@ async function checkNotesWriters(): Promise<void> {
 
   // The AI SDK adapter against a mock model: structured output parsed by the zod schema, tidied.
   // Each call answered in its own shape: the notes, then the action items (with their quotes).
-  const { actionItems, ...draft } = notes
-  const found = { actionItems: actionItems.map((item) => ({ quote: 'I will fix the installer', ...item })) }
+  const quote = 'I will fix the installer'
+  const draft = {
+    decisions: [{ quote, decision: ' Ship Friday ' }],
+    openQuestions: [{ quote, question: '' }],
+    summary: ' Planned the release. '
+  }
+  const found = {
+    actionItems: [
+      { quote, owner: 'Sam', task: 'Fix the installer' },
+      { quote, owner: '', task: 'Update the changelog' }
+    ]
+  }
   const model = new MockLanguageModelV4({
     doGenerate: (options) =>
       Promise.resolve({
@@ -217,7 +229,8 @@ async function checkNotesWriters(): Promise<void> {
   const written = await createModelNotesWriter(model, 'mock').notes([
     { speaker: 'Sam', text: 'I will fix the installer.', start: 0, end: 2 }
   ])
-  if (written.summary !== 'Planned the release.' || written.decisions.join() !== 'Ship Friday') {
+  const summaryText = written.summary.map((sentence) => sentence.text).join(' ')
+  if (summaryText !== 'Planned the release.' || written.decisions.map((item) => item.text).join() !== 'Ship Friday') {
     fail(`adapter did not tidy: ${JSON.stringify(written)}`)
   }
   if (written.actionItems[1]?.owner !== 'Unassigned' || written.openQuestions.length) fail('adapter kept empty entries')
@@ -1248,7 +1261,7 @@ async function checkResume(): Promise<void> {
       replaceTranscript(doc, [{ id: 'r0', rawId: 'r0', start: 0, end: 2, cluster: 'c0', confidence: null, text: 'We ship Friday.' }])
     })
     const writer = createFakeNotesWriter({
-      notes: { decisions: [], actionItems: [], openQuestions: [], summary: 'Shipping.' },
+      notes: { decisions: [], actionItems: [], openQuestions: [], summary: [{ text: 'Shipping.', at: null }] },
       title: null
     })
     await writeCheckpoint(owesNotes.id, 'notes', { writer: writer.name, answers: { a: 1 } })

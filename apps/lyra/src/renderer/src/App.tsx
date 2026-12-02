@@ -812,6 +812,16 @@ export default function App(): React.JSX.Element {
   const transcriptCount = current?.transcript.length ?? 0
   const newLines = away === null ? 0 : Math.max(0, transcriptCount - away)
 
+  /** Shows the transcript line at `seconds` (from the timeline or a citation in the summary). */
+  const seekTranscript = (seconds: number): void => {
+    if (!current) return
+    const line = current.transcript.find((entry) => entry.end >= seconds) ?? current.transcript.at(-1)
+    if (!line) return
+    // On a narrow window the transcript is its own tab; revealLine waits for it to render.
+    if (width === 'compact') setCompactTab('transcript')
+    revealLine(line.id, 0, 'instant')
+  }
+
   const summaryCard = current ? (
     current.summary.trim() ? (
       <Summary
@@ -820,6 +830,7 @@ export default function App(): React.JSX.Element {
         value={current.summary}
         onChange={editSummary}
         canRewrite={engine.notesEngine !== 'off'}
+        onCite={hasTranscript ? seekTranscript : undefined}
       />
     ) : engine.notesEngine !== 'off' && hasTranscript ? (
       <section className="grid justify-items-start gap-2" aria-label="Summary">
@@ -934,10 +945,7 @@ export default function App(): React.JSX.Element {
       sections={sections}
       view={transcriptRange}
       onSpeaker={(speaker, target) => setPickerRequest({ speaker, anchor: target.getBoundingClientRect() })}
-      onSeek={(seconds) => {
-        const line = current.transcript.find((entry) => entry.end >= seconds) ?? current.transcript.at(-1)
-        if (line) revealLine(line.id, 0, 'instant')
-      }}
+      onSeek={seekTranscript}
     />
   ) : null
 

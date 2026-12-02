@@ -10,8 +10,16 @@ describe('limitNotesSchema', () => {
     expect(limitNotesSchema(jsonSchema(SectionNotes))).toMatchObject({
       type: 'object',
       properties: {
-        decisions: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 200 } },
-        openQuestions: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 200 } },
+        decisions: {
+          type: 'array',
+          maxItems: 8,
+          items: { properties: { quote: { maxLength: 200 }, decision: { maxLength: 160 } } }
+        },
+        openQuestions: {
+          type: 'array',
+          maxItems: 4,
+          items: { properties: { quote: { maxLength: 200 }, question: { maxLength: 160 } } }
+        },
         summary: { type: 'string', maxLength: 1200 },
         title: { type: 'string', maxLength: 80 }
       }

@@ -24,7 +24,7 @@ async function seedScreenshotMeeting(): Promise<string> {
     editDoc(doc, {
       title: 'Design review',
       summary:
-        'Summary\nAgreed to ship the dock redesign first, then settings.\n\nSections\n- 0:00 The dock: what people see first\n- 0:15 Shortcuts and the meeting button\n- 0:31 First run and support\n\nAction items\n- [ ] Dana: port tokens into styles.css\n- [ ] Sam: check contrast in dark mode'
+        'Summary\nAgreed to ship the dock redesign first, then settings. [0:02]\n\nSections\n- 0:00 The dock: what people see first\n- 0:15 Shortcuts and the meeting button\n- 0:31 First run and support\n\nDecisions\n- Show the shortcut on hover [0:22]\n\nAction items\n- [ ] Dana: port tokens into styles.css\n- [ ] Sam: check contrast in dark mode [0:09]'
     })
     upsertSpeaker(doc, 'c0', { name: 'Dana', personId: null, confirmed: true, confidence: 0.96, matches: [] })
     upsertSpeaker(doc, 'c1', {

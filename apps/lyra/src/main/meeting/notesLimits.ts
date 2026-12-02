@@ -12,11 +12,13 @@ const FIELD_CHARS: Readonly<Record<string, number>> = {
   title: 80,
   quote: 200,
   owner: 40,
-  task: 120
+  task: 120,
+  decision: 160,
+  question: 160
 }
 /** A string in a list (a decision, an open question). */
 const ITEM_CHARS = 200
-const ITEMS: Readonly<Record<string, number>> = { actionItems: 12 }
+const ITEMS: Readonly<Record<string, number>> = { actionItems: 12, openQuestions: 4 }
 /** Decisions and open questions: more than this from one call is a model repeating itself. */
 const LIST_ITEMS = 8
 

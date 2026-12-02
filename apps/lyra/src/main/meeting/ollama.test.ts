@@ -46,20 +46,30 @@ function linesOf(transcript: string, seconds = 5): NotesLine[] {
 }
 
 const notes: MeetingNotes = {
-  decisions: ['Ship Friday'],
-  actionItems: [{ owner: 'Sam', task: 'Fix the installer' }],
+  decisions: [{ text: 'Ship Friday', at: 0 }],
+  actionItems: [{ owner: 'Sam', task: 'Fix the installer', at: 0 }],
   openQuestions: [],
-  summary: 'Planned the release.'
+  summary: [{ text: 'Planned the release.', at: null }]
 }
 
-/** Answers a chat request in the shape its `format` asks for: notes, action items or a summary. */
+const ChatBody = z.object({
+  format: z.object({ properties: z.record(z.string(), z.unknown()) }),
+  messages: z.array(z.object({ role: z.string(), content: z.string() }))
+})
+
+/**
+ * Answers a chat request in the shape its `format` asks for: notes, action items or a summary,
+ * each item quoting the first line of the transcript it was sent (as a model would).
+ */
 function answerFor(body: unknown): unknown {
-  const shape = z.object({ format: z.object({ properties: z.record(z.string(), z.unknown()) }) }).parse(body)
-  const keys = Object.keys(shape.format.properties)
-  const { actionItems, ...draft } = notes
+  const request = ChatBody.parse(body)
+  const keys = Object.keys(request.format.properties)
+  const prompt = request.messages.at(-1)?.content ?? ''
+  const first = /<transcript>\n[^:\n]*: ([^\n]*)/.exec(prompt)?.[1] ?? ''
   if (keys.includes('actionItems')) {
-    return { actionItems: actionItems.map((item) => ({ quote: 'I will fix the installer', ...item })) }
+    return { actionItems: [{ quote: first, owner: 'Sam', task: 'Fix the installer' }] }
   }
+  const draft = { decisions: [{ quote: first, decision: 'Ship Friday' }], openQuestions: [], summary: 'Planned the release.' }
   if (keys.includes('title')) return { ...draft, title: 'Budget' }
   return keys.length === 1 ? { summary: 'All of it.' } : draft
 }
@@ -136,9 +146,9 @@ describe('createOllamaNotesWriter', () => {
     const transcript = Array.from({ length: 600 }, (_, i) => `Speaker: 第${String(i)}句 我们讨论预算和时间表`).join('\n')
     const written = await writer.notes(linesOf(transcript))
     expect(written.sections.length).toBeGreaterThan(1)
-    expect(written.summary).toBe('All of it.')
-    // The same decision from every section is kept once.
-    expect(written.decisions).toEqual(['Ship Friday'])
+    expect(written.summary).toEqual([{ text: 'All of it.', at: null }])
+    // The same decision from every section is kept once, cited where it first came up.
+    expect(written.decisions).toEqual([{ text: 'Ship Friday', at: 0 }])
     const chat = calls.filter((call) => call.url.endsWith('/api/chat')).map((call) => RequestBody.parse(call.body))
     expect(chat.length).toBeGreaterThan(2)
     expect(chat.filter((body) => body.keep_alive === 0)).toHaveLength(1)
