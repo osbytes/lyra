@@ -13,7 +13,7 @@ vi.hoisted(() => {
   vi.stubEnv('OPENAI_BASE_URL', undefined)
 })
 
-const notes: MeetingNotes = { decisions: [], actionItems: [], openQuestions: [], summary: 'Done.' }
+const notes: MeetingNotes = { decisions: [], actionItems: [], openQuestions: [], summary: [{ text: 'Done.', at: null }] }
 const draft = { decisions: [], openQuestions: [], summary: 'Done.' }
 
 /** `Name: text` lines as the notes pipeline gets them, `seconds` apart. */

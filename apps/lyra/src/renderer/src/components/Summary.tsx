@@ -1,8 +1,10 @@
-import { useId, useState } from 'react'
+import { useId, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { citedParts, withoutCites } from '../../../shared/notesCites'
 import { SECTIONS_HEADING } from '../../../shared/summarySections'
 import { cn } from '../lib/utils'
 import { ChevronDownIcon } from './Icons'
 import { SummaryButton } from './SummaryButton'
+import { tip } from './Tooltip'
 import { Button } from './ui/button'
 import { Checkbox } from './ui/checkbox'
 
@@ -94,12 +96,48 @@ function Owner({ name }: { name: string }) {
   )
 }
 
+/**
+ * Text with its citations (`[12:40]`, see shared/notesCites.ts) as links to that moment in the
+ * transcript; plain times when there's no transcript to go to.
+ */
+function CitedText({ text, onCite }: { text: string; onCite: ((seconds: number) => void) | undefined }) {
+  return (
+    <>
+      {citedParts(text).map((part, index) =>
+        part.kind === 'text' ? (
+          part.text
+        ) : onCite ? (
+          <button
+            key={index}
+            type="button"
+            className="summary-cite mx-0.5 inline rounded-xs px-0.5 align-baseline font-mono text-[11.5px] text-brand-text hover:bg-accent hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+            aria-label={`Show ${part.label} in the transcript`}
+            {...tip('Show in the transcript')}
+            onClick={(event: ReactMouseEvent) => {
+              // Inside an action item's label, the click would also tick the box.
+              event.preventDefault()
+              event.stopPropagation()
+              onCite(part.at)
+            }}
+          >
+            {part.label}
+          </button>
+        ) : (
+          <span key={index} className="mx-0.5 font-mono text-[11.5px] text-text-3">
+            {part.label}
+          </span>
+        )
+      )}
+    </>
+  )
+}
+
 /** Past this, the overview folds to five lines with a Show more. */
 const LONG_OVERVIEW = 360
 
 /** A folded summary: its first lines, clamped, and how many of each list it holds. */
 function Folded({ sections, onOpen }: { sections: Section[]; onOpen: () => void }) {
-  const lead = sections.find((section) => section.paragraphs.length)?.paragraphs.join(' ') ?? ''
+  const lead = withoutCites(sections.find((section) => section.paragraphs.length)?.paragraphs.join(' ') ?? '')
   const counts = countsOf(sections)
   if (!lead && !counts.length) return null
   return (
@@ -117,6 +155,8 @@ type Props = {
   onChange: (value: string) => void
   /** Whether summaries can be written (an engine is chosen in Settings), so Rewrite is offered. */
   canRewrite: boolean
+  /** Shows the transcript at `seconds`, for a citation; absent when there's no transcript. */
+  onCite?: ((seconds: number) => void) | undefined
 }
 
 /**
@@ -124,7 +164,7 @@ type Props = {
  * edited here (Rewrite asks for a new one); ticking an action item marks that one line done.
  * The header folds it away.
  */
-export function Summary({ pageId, value, onChange, canRewrite }: Props) {
+export function Summary({ pageId, value, onChange, canRewrite, onCite }: Props) {
   const [more, setMore] = useState(false)
   const [collapsed, setCollapsed] = useState(readCollapsed)
   const bodyId = useId()
@@ -199,7 +239,7 @@ export function Summary({ pageId, value, onChange, canRewrite }: Props) {
                   <div className={cn('grid gap-2', long && !more && 'line-clamp-5')}>
                     {section.paragraphs.map((paragraph, at) => (
                       <p key={at} className="m-0 font-serif text-[15px] leading-6 text-foreground">
-                        {paragraph}
+                        <CitedText text={paragraph} onCite={onCite} />
                       </p>
                     ))}
                   </div>
@@ -216,7 +256,9 @@ export function Summary({ pageId, value, onChange, canRewrite }: Props) {
                       return item.done === null ? (
                         <li key={item.line} className="flex items-start gap-2.5 py-1 text-body-sm leading-5">
                           <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-text-3" aria-hidden="true" />
-                          <span className="min-w-0 flex-1">{text}</span>
+                          <span className="min-w-0 flex-1">
+                            <CitedText text={text} onCite={onCite} />
+                          </span>
                           {owner ? <Owner name={owner} /> : null}
                         </li>
                       ) : (
@@ -225,10 +267,12 @@ export function Summary({ pageId, value, onChange, canRewrite }: Props) {
                             <Checkbox
                               className="mt-0.5"
                               checked={item.done}
-                              aria-label={item.text}
+                              aria-label={withoutCites(item.text)}
                               onCheckedChange={() => toggle(item.line)}
                             />
-                            <span className={cn('min-w-0 flex-1', item.done && 'text-text-3 line-through')}>{text}</span>
+                            <span className={cn('min-w-0 flex-1', item.done && 'text-text-3 line-through')}>
+                              <CitedText text={text} onCite={onCite} />
+                            </span>
                             {owner ? <Owner name={owner} /> : null}
                           </label>
                         </li>
