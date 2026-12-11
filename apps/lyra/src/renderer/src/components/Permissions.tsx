@@ -9,9 +9,9 @@ const WHAT: Record<PermissionKind, { label: string; mac: string; win: string }> 
     mac: 'Allowed in System Settings → Privacy & Security → Microphone.',
     win: 'Allowed in Windows Settings → Privacy & security → Microphone.'
   },
-  screen: {
-    label: 'Screen Recording access',
-    mac: 'macOS asks for it to record computer audio. Allowed in System Settings → Privacy & Security → Screen & System Audio Recording.',
+  systemAudio: {
+    label: 'System Audio Recording access',
+    mac: 'Records the other side of your calls. Allowed in System Settings → Privacy & Security → Screen & System Audio Recording, under System Audio Recording Only.',
     win: ''
   }
 }

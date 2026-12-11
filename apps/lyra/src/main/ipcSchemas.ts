@@ -52,6 +52,7 @@ const SettingsPatchSchema = z
     micDeviceId: field.micDeviceId.exactOptional(),
     hotkey: field.hotkey.exactOptional(),
     launchAtLogin: field.launchAtLogin.exactOptional(),
+    updates: field.updates.exactOptional(),
     micPrompt: field.micPrompt.exactOptional(),
     meetingPrompt: field.meetingPrompt.exactOptional(),
     audioRetentionDays: field.audioRetentionDays.exactOptional(),
@@ -119,7 +120,7 @@ export const ModelNameArg = z
 export const ModelFeatureArg = z.enum(['semanticSearch', 'localNotes'])
 
 /** `permissions:openSettings`. Main maps each to a fixed system settings page. */
-export const PermissionKindArg = z.enum(['microphone', 'screen'])
+export const PermissionKindArg = z.enum(['microphone', 'systemAudio'])
 
 /** `diagnostics:reveal`. Main maps each to a fixed folder. */
 export const RevealTargetArg = z.enum(['logs', 'models'])

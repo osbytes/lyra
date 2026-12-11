@@ -83,6 +83,7 @@ import { MockLanguageModelV4 } from 'ai/test'
 import type { ProviderId } from '../../shared/ai'
 import { parseSettings, type Settings } from '../../shared/settings'
 import { createMeetingNotes } from '../meeting/notes'
+import { suggestSpeakerNames } from '../meeting/speakerNaming'
 import { activityItem, markSeen } from '../activity'
 import { reportLargerModelFailure } from '../meeting/meetingActivity'
 import { NOTES_PIPELINE } from '../meeting/notesPipeline'
@@ -168,10 +169,10 @@ async function checkNotesWriters(): Promise<void> {
     throw new Error(`notes writers: ${message}`)
   }
   const notes = {
-    decisions: [' Ship Friday '],
-    actionItems: [{ owner: 'Sam', task: 'Fix the installer' }, { owner: '', task: 'Update the changelog' }],
-    openQuestions: [''],
-    summary: ' Planned the release. '
+    decisions: [{ text: 'Ship Friday', at: 0 }],
+    actionItems: [{ owner: 'Sam', task: 'Fix the installer', at: 0 }],
+    openQuestions: [],
+    summary: [{ text: 'Planned the release.', at: null }]
   }
   const local = createFakeNotesWriter({ notes, title: 'Local title' })
   const withSettings = (patch: Partial<Settings>, keys: Partial<Record<ProviderId, string>> = {}) =>
@@ -198,8 +199,18 @@ async function checkNotesWriters(): Promise<void> {
 
   // The AI SDK adapter against a mock model: structured output parsed by the zod schema, tidied.
   // Each call answered in its own shape: the notes, then the action items (with their quotes).
-  const { actionItems, ...draft } = notes
-  const found = { actionItems: actionItems.map((item) => ({ quote: 'I will fix the installer', ...item })) }
+  const quote = 'I will fix the installer'
+  const draft = {
+    decisions: [{ quote, decision: ' Ship Friday ' }],
+    openQuestions: [{ quote, question: '' }],
+    summary: ' Planned the release. '
+  }
+  const found = {
+    actionItems: [
+      { quote, owner: 'Sam', task: 'Fix the installer' },
+      { quote, owner: '', task: 'Update the changelog' }
+    ]
+  }
   const model = new MockLanguageModelV4({
     doGenerate: (options) =>
       Promise.resolve({
@@ -217,7 +228,8 @@ async function checkNotesWriters(): Promise<void> {
   const written = await createModelNotesWriter(model, 'mock').notes([
     { speaker: 'Sam', text: 'I will fix the installer.', start: 0, end: 2 }
   ])
-  if (written.summary !== 'Planned the release.' || written.decisions.join() !== 'Ship Friday') {
+  const summaryText = written.summary.map((sentence) => sentence.text).join(' ')
+  if (summaryText !== 'Planned the release.' || written.decisions.map((item) => item.text).join() !== 'Ship Friday') {
     fail(`adapter did not tidy: ${JSON.stringify(written)}`)
   }
   if (written.actionItems[1]?.owner !== 'Unassigned' || written.openQuestions.length) fail('adapter kept empty entries')
@@ -248,6 +260,49 @@ async function checkNotesWriters(): Promise<void> {
   await service.generateNotes(page.id)
   const summary = (await readSession(page.id)).summary
   if (!summary.includes('Fix the installer') || local.asked.length !== 1) fail(`service summary: ${JSON.stringify(summary)}`)
+
+  // Speaker names: the adapter returns the model's answer as parsed, and a recording's owed
+  // summary first names its speakers from the transcript, so the summary has the names.
+  const naming = new MockLanguageModelV4({
+    doGenerate: () =>
+      Promise.resolve({
+        content: [{ type: 'text', text: JSON.stringify({ speakers: [{ label: 'Speaker A', name: 'Priya', line: 1 }] }) }],
+        finishReason: { unified: 'stop', raw: 'stop' },
+        usage: {
+          inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+          outputTokens: { total: 1, text: 1, reasoning: 0 }
+        },
+        warnings: []
+      })
+  })
+  const heard = await createModelNotesWriter(naming, 'mock').speakers('[1] Speaker A: Hi, I’m Priya.')
+  if (heard.speakers[0]?.name !== 'Priya') fail(`adapter speakers: ${JSON.stringify(heard)}`)
+  const named = await createPage()
+  await editSession(named.id, (doc) => {
+    upsertSpeaker(doc, 'c0', { name: 'Speaker 1' })
+    upsertSpeaker(doc, 'c1', { name: 'Dana', confirmed: true })
+    replaceTranscript(doc, [
+      { id: 'p0', rawId: 'p0', start: 0, end: 2, cluster: 'c0', confidence: null, text: 'Hi, I’m Priya.' },
+      { id: 'p1', rawId: 'p1', start: 2, end: 4, cluster: 'c1', confidence: null, text: 'Welcome, Priya. We ship Friday.' }
+    ])
+  })
+  const namer = createFakeNotesWriter({
+    notes,
+    title: null,
+    speakers: { speakers: [{ label: 'Speaker A', name: 'Priya', line: 1 }, { label: 'Dana', name: 'Sam', line: 2 }] }
+  })
+  await createMeetingNotes({ writer: () => Promise.resolve(namer), beforeSummary: suggestSpeakerNames }).writeOwed(named.id)
+  const priya = (await readSession(named.id)).speakers.find((speaker) => speaker.id === 'c0')
+  if (priya?.name !== 'Priya' || priya.confirmed || priya.introduced?.lineId !== 'p0') {
+    fail(`speaker named from the transcript: ${JSON.stringify(priya)}`)
+  }
+  if ((await readSession(named.id)).speakers.find((speaker) => speaker.id === 'c1')?.name !== 'Dana') {
+    fail('a named speaker was renamed from the transcript')
+  }
+  if (namer.asked[0] !== '[1] Speaker A: Hi, I’m Priya.\n[2] Dana: Welcome, Priya. We ship Friday.') {
+    fail(`speakers were not asked first, as shown: ${JSON.stringify(namer.asked)}`)
+  }
+  await deletePage(named.id)
 
   // Each run records how the notes were made, so notes from an older pipeline can be redone in bulk.
   const run = (await readSession(page.id)).notesRun
@@ -1248,7 +1303,7 @@ async function checkResume(): Promise<void> {
       replaceTranscript(doc, [{ id: 'r0', rawId: 'r0', start: 0, end: 2, cluster: 'c0', confidence: null, text: 'We ship Friday.' }])
     })
     const writer = createFakeNotesWriter({
-      notes: { decisions: [], actionItems: [], openQuestions: [], summary: 'Shipping.' },
+      notes: { decisions: [], actionItems: [], openQuestions: [], summary: [{ text: 'Shipping.', at: null }] },
       title: null
     })
     await writeCheckpoint(owesNotes.id, 'notes', { writer: writer.name, answers: { a: 1 } })
@@ -1693,7 +1748,7 @@ export async function runUiSmoke(win: BrowserWindow): Promise<void> {
         if (!info.version || !Array.isArray(info.places) || info.places.length !== 4) fail('diagnostics: ' + JSON.stringify(info))
         if (info.text.includes('Smoke page') || info.text.includes('hello from smoke')) fail('diagnostics carried note text')
         const perms = await window.api.permissionStatus()
-        if (!perms.microphone || !perms.screen) fail('permission status: ' + JSON.stringify(perms))
+        if (!perms.microphone || !perms.systemAudio) fail('permission status: ' + JSON.stringify(perms))
         if ((await window.api.cancelModelDownload('no-such-model.bin')) !== false) fail('cancelled a download that was not running')
         if (!(await refuses(() => window.api.cancelModelDownload('../settings.json')))) fail('models:cancel took a path')
         // Model status: a list of known features, a subscription, and Retry only for real features.
@@ -1701,6 +1756,21 @@ export async function runUiSmoke(win: BrowserWindow): Promise<void> {
         if (!Array.isArray(modelStates) || modelStates.some((entry) => !['semanticSearch', 'localNotes'].includes(entry.feature) || typeof entry.model !== 'string')) {
           fail('model status: ' + JSON.stringify(modelStates))
         }
+        // Updates: a test run never updates, so a check answers "unavailable" and fetches nothing;
+        // the mode is a setting, and an unknown one is refused.
+        await window.api.checkForUpdates()
+        const updateStatus = await new Promise((resolve) => {
+          const stop = window.api.onUpdateStatus((status) => {
+            stop()
+            resolve(status)
+          })
+        })
+        if (updateStatus.state !== 'unavailable') fail('update status in a test run: ' + JSON.stringify(updateStatus))
+        const updatesBefore = (await window.api.getSettings()).updates
+        if (updatesBefore !== 'auto') fail('updates default: ' + JSON.stringify(updatesBefore))
+        if ((await window.api.updateSettings({ updates: 'notify' })).updates !== 'notify') fail('updates: notify not saved')
+        if ((await window.api.updateSettings({ updates: 'sometimes' })).updates !== 'notify') fail('updates took an unknown mode')
+        await window.api.updateSettings({ updates: updatesBefore })
         const stopModelStatus = window.api.onModelStatus(() => {})
         if (typeof stopModelStatus !== 'function') fail('onModelStatus returned no unsubscribe')
         stopModelStatus()

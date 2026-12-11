@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { SessionSnapshot } from '../../shared/sessionDoc'
+import { withoutCites } from '../../shared/notesCites'
 import type { SessionManifest } from '../sessionStore'
 import type { ChunkRecord, SessionRecord } from './protocol'
 
@@ -108,7 +109,8 @@ export function actionItemsOf(summary: string): SessionRecord['actionItems'] {
     const owner = colon > 0 ? rest.slice(0, colon).trim() : ''
     items.push({
       owner: owner || null,
-      task: (colon > 0 ? rest.slice(colon + 2) : rest).trim(),
+      // Without the citation (` [12:40]`) the notes end each item with.
+      task: withoutCites(colon > 0 ? rest.slice(colon + 2) : rest).trim(),
       done: mark !== ' '
     })
   }

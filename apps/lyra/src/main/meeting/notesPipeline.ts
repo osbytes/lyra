@@ -6,10 +6,15 @@
  * short recap of the sections before it: the recap keeps references across sections straight,
  * which plain map-reduce loses (Chang et al., "BooookScore", 2024, on incremental updating vs.
  * hierarchical merging). Action items get a call of their own on the same text: a small model
- * asked for everything at once files them as decisions or skips them. Decisions, action items and open questions are combined in code, not
- * by another model call, so a small model can't drop them while merging. Only the meeting's
- * summary is written from the sections' summaries, which are short enough to fit even a 4k
- * context; past that they are summarized in groups first. Pure: the model is the `ask` callback.
+ * asked for everything at once files them as decisions or skips them. Decisions, action items
+ * and open questions are combined in code, not by another model call, so a small model can't
+ * drop them while merging. Only the meeting's summary is written from the sections' summaries,
+ * which are short enough to fit even a 4k context; past that they are summarized in groups
+ * first. Pure: the model is the `ask` callback.
+ *
+ * Every line of the notes is cited: a decision, question or action item at the line its quote
+ * comes from, a sentence of the summary at the line (or, for a long meeting, the section) it
+ * shares the most telling words with. The window links each one to that moment in the transcript.
  */
 import { createHash } from 'node:crypto'
 import type { z } from 'zod'
@@ -26,10 +31,12 @@ import {
   ACTION_SYSTEM_PROMPT,
   ActionItemsFound,
   cleanTitle,
+  type Cited,
   NOTES_SYSTEM_PROMPT,
   NotesDraft,
   OVERVIEW_SYSTEM_PROMPT,
   OverviewNotes,
+  PROMPT_EXAMPLES,
   SECTION_SYSTEM_PROMPT,
   SectionNotes,
   tidyNotes,
@@ -86,9 +93,10 @@ export function rememberedAsk(ask: NotesAsk, answers: NotesAnswers | undefined):
  * The pipeline's version, recorded with each session's notes (`NotesRun`). Bump it when a change
  * would make old notes worth rewriting (better items, a new part of the notes): Settings then
  * offers to rewrite the untouched notes made before it. History: 1, one call or map-reduce;
- * 2, topic sections with a recap, and action items in a call of their own.
+ * 2, topic sections with a recap, and action items in a call of their own; 3, decisions and
+ * questions quoted (and checked) like action items, and every line cited to its moment.
  */
-export const NOTES_PIPELINE = 2
+export const NOTES_PIPELINE = 3
 
 /**
  * A meeting this long gets sections even when it fits one call: an hour of notes reads better
@@ -101,8 +109,10 @@ const RECAP_TOKENS = 300
 const RECAP_SECTIONS = 3
 /** Duplicate items share at least this much of their words (Jaccard), in any order. */
 const SAME_ITEM = 0.8
-/** An action item whose quote shares less than this of its words with the text was made up. */
-const QUOTED = 0.5
+/** An item whose quote shares less than this of its words with any few lines in a row was made up. */
+const QUOTED = 0.6
+/** A quote may run across this many lines in a row (a sentence split across a turn or a chunk). */
+const QUOTE_LINES = 3
 
 export type WriteNotesOptions = {
   lines: NotesLine[]
@@ -141,18 +151,130 @@ export function sameItem(a: string, b: string): boolean {
   return shared / (left.size + right.size - shared) >= SAME_ITEM
 }
 
-/** Whether `quote` is (close to) words from `text`: small models copy loosely, not freely. */
-export function quotedFrom(quote: string, text: string): boolean {
-  const words = wordSet(quote)
-  if (!words.size) return true
-  const said = wordSet(text)
+/** The share of `words` that `said` holds. */
+function coverage(words: Set<string>, said: Set<string>): number {
+  if (!words.size) return 0
   let found = 0
   for (const word of words) if (said.has(word)) found++
-  return found / words.size >= QUOTED
+  return found / words.size
 }
 
-/** The action items in `transcript` (one call), keeping only those it can quote. */
-async function actionItemsOf(transcript: string, ask: NotesAsk, final: boolean): Promise<ActionItem[]> {
+/** A quote as models write it, sometimes with the speaker or a time in front: just the words. */
+function quoteWords(quote: string): Set<string> {
+  return wordSet(quote.replace(/^\s*(\[[\d:]+\]\s*)?([^:\n]{1,40}:\s)?/, ''))
+}
+
+/**
+ * When `quote` was said: the start of the line, or of the few lines in a row, that hold the most
+ * of its words (small models copy loosely, not freely), the earliest on a tie. Null when no few
+ * lines hold enough of them: then the quote was made up, or pieced together from words said all
+ * over the part, and so is the item it backs. An empty quote quotes nothing.
+ */
+export function quoteAt(quote: string, lines: NotesLine[]): number | null {
+  const words = quoteWords(quote)
+  if (!words.size) return null
+  const said = lines.map((line) => wordSet(line.text))
+  let best: { at: number; score: number } | null = null
+  for (const [index, line] of lines.entries()) {
+    const run = new Set<string>()
+    for (let size = 1; size <= QUOTE_LINES; size++) {
+      const next = said[index + size - 1]
+      if (!next) break
+      for (const word of next) run.add(word)
+      // A longer run holds more words by chance: the shortest that holds the quote wins.
+      const score = coverage(words, run) - (size - 1) * 0.02
+      if (!best || score > best.score) best = { at: line.start, score }
+    }
+  }
+  return best && best.score >= QUOTED ? best.at : null
+}
+
+/** A text to cite and when it starts: a transcript line, or a section of a long meeting. */
+type Source = { at: number; text: string }
+
+/**
+ * The summary, a sentence at a time, each cited at the source it shares the most telling words
+ * with. A word's weight is how rare it is among the sources (inverse document frequency), so
+ * "Clerk" points somewhere and "the" doesn't. A sentence that shares nothing telling is uncited.
+ */
+export function citeSentences(summary: string, sources: Source[]): Cited[] {
+  const sets = sources.map((source) => wordSet(source.text))
+  const df = new Map<string, number>()
+  for (const set of sets) for (const word of set) df.set(word, (df.get(word) ?? 0) + 1)
+  const weight = (word: string): number => {
+    const seen = df.get(word) ?? 0
+    // Words in nearly every source tell nothing apart; words in none can't point anywhere.
+    return seen ? Math.max(0, Math.log(sources.length / seen)) : 0
+  }
+  // A small model sometimes writes the summary as a list: each item is a sentence of it.
+  const sentences = summary
+    .split('\n')
+    .map((line) => line.replace(/^\s*[-*•]\s+/, ''))
+    .flatMap((line) => [...sentenceSegmenter.segment(line)].map((part) => part.segment.trim()))
+    .filter(Boolean)
+  return sentences.map((text) => {
+    const words = [...wordSet(text)]
+    let best: { at: number; score: number } | null = null
+    for (const [index, set] of sets.entries()) {
+      const source = sources[index]
+      if (!source) continue
+      let score = 0
+      for (const word of words) if (set.has(word)) score += weight(word)
+      if (score > (best?.score ?? 0)) best = { at: source.at, score }
+    }
+    return { text, at: best?.at ?? null }
+  })
+}
+
+const sentenceSegmenter = new Intl.Segmenter(undefined, { granularity: 'sentence' })
+
+/**
+ * A decision that only says a topic came up or an idea was put forward ("Ana and Ben discussed
+ * the logo", "Ben suggested blue") settles nothing; small models write these however they're
+ * told not to.
+ */
+const NOT_SETTLED =
+  /\b(discuss(?:es|ed|ing)?|talk(?:s|ed)? about|debat(?:es|ed|ing)|consider(?:s|ed|ing)|explor(?:es|ed|ing)|suggest(?:s|ed)?|propos(?:es|ed)|recommend(?:s|ed)?)\b/i
+/** "None", "No open questions were raised": a model filling a list it should have left empty. */
+const NOTHING = /^(none\b|no\s+(open\s+)?(questions?|decisions?)\b|n\/a\b)/i
+/**
+ * Open questions kept from one notes answer, the first ones: the prompt asks for at most this
+ * many, and a model past it is listing every question anyone asked.
+ */
+const OPEN_QUESTIONS = 3
+/**
+ * A task that is only more talk or thought ("Discuss the launch", "Understand the changes")
+ * commits nobody to anything; a small model lists them as action items anyway.
+ */
+const VAGUE_TASK = /^(discuss|consider|continue|understand|listen|reflect|think|talk)\b/i
+
+/**
+ * Decisions and open questions from one notes answer, each cited where its quote was said: only
+ * those whose quote is in `lines`, and not ones that only name a topic, say there are none, or
+ * repeat the prompt's own made-up examples.
+ */
+function listsOf(draft: NotesDraft, lines: NotesLine[]): Pick<MeetingNotes, 'decisions' | 'openQuestions'> {
+  const cited = (items: { quote: string; text: string }[], keep: (text: string) => boolean): Cited[] =>
+    items.flatMap((item) => {
+      const text = item.text.trim()
+      const at = quoteAt(item.quote, lines)
+      return at !== null && !NOTHING.test(text) && keep(text) ? [{ text, at }] : []
+    })
+  return {
+    decisions: cited(
+      draft.decisions.map((item) => ({ quote: item.quote, text: item.decision })),
+      (text) => !NOT_SETTLED.test(text) && !PROMPT_EXAMPLES.some((example) => sameItem(example, text))
+    ),
+    openQuestions: cited(
+      draft.openQuestions.map((item) => ({ quote: item.quote, text: item.question })),
+      () => true
+    ).slice(0, OPEN_QUESTIONS)
+  }
+}
+
+/** The action items in `lines` (one call), keeping only those it can quote, each cited. */
+async function actionItemsOf(lines: NotesLine[], ask: NotesAsk, final: boolean): Promise<ActionItem[]> {
+  const transcript = lines.map(lineText).join('\n')
   const answer = ActionItemsFound.parse(
     await ask({
       system: ACTION_SYSTEM_PROMPT,
@@ -162,10 +284,11 @@ async function actionItemsOf(transcript: string, ask: NotesAsk, final: boolean):
       final
     })
   )
-  return answer.actionItems
-    .filter((item) => quotedFrom(item.quote, transcript))
-    .map((item) => ({ owner: item.owner.trim() || 'Unassigned', task: item.task.trim() }))
-    .filter((item) => item.task)
+  return answer.actionItems.flatMap((item) => {
+    const task = item.task.trim()
+    const at = quoteAt(item.quote, lines)
+    return at !== null && task && !VAGUE_TASK.test(task) ? [{ owner: item.owner.trim() || 'Unassigned', task, at }] : []
+  })
 }
 
 /** Items in order with later restatements dropped; `group` keeps apart items that only look alike. */
@@ -254,9 +377,10 @@ export async function writeNotes(input: WriteNotesOptions): Promise<WrittenNotes
       await ask({ system: NOTES_SYSTEM_PROMPT, schema: NotesDraft, name: 'meeting_notes', prompt: whole, final: false })
     )
     onProgress?.(1, 2)
-    const actionItems = await actionItemsOf(text, ask, true)
+    const actionItems = await actionItemsOf(lines, ask, true)
     onProgress?.(2, 2)
-    return { ...tidyNotes({ ...draft, actionItems }), sections: [] }
+    const summary = citeSentences(draft.summary, lines.map((line) => ({ at: line.start, text: line.text })))
+    return { ...tidyNotes({ ...listsOf(draft, lines), actionItems, summary }), sections: [] }
   }
   if (fits && durationOf(lines) < SECTION_AFTER_SECONDS) return single()
 
@@ -281,24 +405,29 @@ export async function writeNotes(input: WriteNotesOptions): Promise<WrittenNotes
     )
     onProgress?.(index * 2 + 1, total)
     signal?.throwIfAborted()
-    const notes = tidyNotes({ ...answer, actionItems: await actionItemsOf(transcript, ask, false) })
+    const actionItems = await actionItemsOf(part, ask, false)
+    const notes = tidyNotes({ ...listsOf(answer, part), actionItems, summary: [] })
     onProgress?.(index * 2 + 2, total)
     found.push(notes)
     sections.push({
       start: first.start,
       end: last.end,
       title: cleanTitle(answer.title) ?? `Part ${String(index + 1)}`,
-      summary: notes.summary
+      summary: answer.summary.trim()
     })
   }
-  const summary = await overviewOf(sections, options)
+  const overview = await overviewOf(sections, options)
   onProgress?.(total, total)
   const owner = (item: ActionItem): string => item.owner.toLowerCase()
+  const textOf = (item: Cited): string => item.text
   return {
-    summary,
-    decisions: uniqueItems(found.flatMap((notes) => notes.decisions), String),
+    summary: citeSentences(
+      overview,
+      sections.map((section) => ({ at: section.start, text: `${section.title} ${section.summary}` }))
+    ).filter((sentence) => sentence.text),
+    decisions: uniqueItems(found.flatMap((notes) => notes.decisions), textOf),
     actionItems: uniqueItems(found.flatMap((notes) => notes.actionItems), (item) => item.task, owner),
-    openQuestions: uniqueItems(found.flatMap((notes) => notes.openQuestions), String),
+    openQuestions: uniqueItems(found.flatMap((notes) => notes.openQuestions), textOf),
     sections
   }
 }

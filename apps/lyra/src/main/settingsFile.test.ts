@@ -52,6 +52,7 @@ describe('retentionUnread', () => {
     micDeviceId: null,
     hotkey: 'Alt+Space',
     launchAtLogin: false,
+    updates: 'auto',
     micPrompt: { enabled: false, ignoredApps: [] },
     meetingPrompt: true,
     audioRetentionDays: 30,

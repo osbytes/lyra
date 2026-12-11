@@ -226,7 +226,7 @@ export type NotesBackfillResult = { written: number; failed: number; stopped: bo
 export type NotesTestResult = { ok: true; ms: number; onDevice: boolean } | { ok: false; error: string }
 
 /** A permission the OS asks the user for. */
-export type PermissionKind = 'microphone' | 'screen'
+export type PermissionKind = 'microphone' | 'systemAudio'
 /** As `systemPreferences.getMediaAccessStatus` reports it; 'granted' where the OS doesn't ask. */
 export type PermissionState = 'not-determined' | 'granted' | 'denied' | 'restricted' | 'unknown'
 export type PermissionStatus = Record<PermissionKind, PermissionState>
@@ -288,8 +288,12 @@ export type Diagnostics = {
   text: string
 }
 
+/** Where Lyra's own update stands. `unavailable`: a development or test build, which never updates. */
 export type UpdateStatus =
+  | { state: 'unavailable' }
   | { state: 'idle' }
+  | { state: 'checking' }
+  | { state: 'latest' }
   | { state: 'available'; version: string }
   | { state: 'downloading'; percent: number }
   | { state: 'ready'; version: string }
@@ -515,6 +519,8 @@ export type VoicePagesApi = {
   /** Appends a line to the app log (terminal + userData/logs/lyra.log). */
   log: (scope: string, message: string, data?: unknown) => void
   onStatus: (callback: (status: WhisperStatus) => void) => () => void
+  /** Looks for a newer release now; the answer arrives through `onUpdateStatus`. */
+  checkForUpdates: () => Promise<void>
   startUpdate: () => Promise<void>
   installUpdate: () => Promise<void>
   onUpdateStatus: (callback: (status: UpdateStatus) => void) => () => void
