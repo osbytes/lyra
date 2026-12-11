@@ -168,15 +168,13 @@ async function checkNotesWriters(): Promise<void> {
   const fail = (message: string): never => {
     throw new Error(`notes writers: ${message}`)
   }
-  const local = createFakeNotesWriter({
-    notes: {
-      decisions: [{ text: 'Ship Friday', at: 0 }],
-      actionItems: [{ owner: 'Sam', task: 'Fix the installer', at: 0 }],
-      openQuestions: [],
-      summary: [{ text: 'Planned the release.', at: null }]
-    },
-    title: 'Local title'
-  })
+  const notes = {
+    decisions: [{ text: 'Ship Friday', at: 0 }],
+    actionItems: [{ owner: 'Sam', task: 'Fix the installer', at: 0 }],
+    openQuestions: [],
+    summary: [{ text: 'Planned the release.', at: null }]
+  }
+  const local = createFakeNotesWriter({ notes, title: 'Local title' })
   const withSettings = (patch: Partial<Settings>, keys: Partial<Record<ProviderId, string>> = {}) =>
     chooseWriter({
       settings: () => ({ ...getSettings(), ...patch }),
